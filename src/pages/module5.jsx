@@ -1,25 +1,20 @@
 import React, { useRef, useState } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent,
-  DialogTitle, Divider, FormControlLabel, InputAdornment, LinearProgress,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent,
+  DialogTitle, Divider, FormControlLabel, LinearProgress,
   MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
 import EventNote from '@mui/icons-material/EventNote';
-import Search from '@mui/icons-material/Search';
+import { MetricStrip, Page, PageHeader, SearchField, StatusBadge, STATUS_COLORS } from '../workspace/design.jsx';
 import {
   canEdit, canUpdateKR, isOwner, krProgress, normalizeObjective,
 } from './module3.jsx';
 
-const statuses = [
-  { label: 'On Track', color: 'info' },
-  { label: 'At Risk', color: 'warning' },
-  { label: 'Off Track', color: 'error' },
-  { label: 'Completed', color: 'success' },
-];
+const statuses = Object.entries(STATUS_COLORS).map(([label, color]) => ({ label, color }));
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-function getWeek() {
+export function getWeek() {
   const monday = new Date();
   monday.setHours(12, 0, 0, 0);
   monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
@@ -31,13 +26,18 @@ function getWeek() {
   return { date, label: shortDate.format(monday) + ' – ' + shortDate.format(sunday) };
 }
 
-function canCheckIn(objective, user) {
+export function canCheckIn(objective, user) {
   return canEdit(objective, user) || isOwner(objective.ownerId, user) ||
     (objective.keyResults ?? []).some(result => isOwner(result.ownerId, user));
 }
 
 function canReview(entry, objective, user) {
   return canEdit(objective ?? entry, user);
+}
+
+export function canViewCheckIn(entry, objective, user) {
+  return canReview(entry, objective, user) || isOwner(entry.submittedBy.id, user) ||
+    Boolean(objective && canCheckIn(objective, user));
 }
 
 function describeValue(result) {
@@ -49,14 +49,6 @@ function describeValue(result) {
     return completed.length ? completed.map(item => item.title).join(', ') : 'No milestones completed';
   }
   return String(result.currentValue ?? '—') + (result.metricType === 'PERCENTAGE' ? '%' : '');
-}
-
-function statusColor(status) {
-  return statuses.find(item => item.label === status)?.color ?? 'default';
-}
-
-function StatusChip({ status }) {
-  return <Chip size="small" label={status} color={statusColor(status)} variant="outlined" />;
 }
 
 function ResultFields({ result, original, disabled, onChange }) {
@@ -315,7 +307,7 @@ function HistoryEntry({ entry, onFeedback }) {
         <Stack spacing={1.25} sx={{ overflowWrap: 'anywhere' }}>
           <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
             <Typography component="h3" variant="subtitle2" fontWeight={700}>{entry.objectiveTitle}</Typography>
-            <StatusChip status={entry.status} />
+            <StatusBadge status={entry.status} />
           </Stack>
           <Typography variant="caption" color="text.secondary">
             {entry.submittedBy.name} · {fullDate.format(new Date(entry.submittedAt))}
@@ -352,11 +344,13 @@ function HistoryEntry({ entry, onFeedback }) {
 
 export default function OKRCheckIns({
   currentUser, objectives = [], cycles = [], checkIns = [], onSaveCheckIn, onSaveFeedback,
+  workspaceCycleId, initialObjectiveId, initialTab = 'weekly', cycleStatus,
 }) {
-  const [tab, setTab] = useState('weekly');
+  const [tab, setTab] = useState(initialTab);
   const [search, setSearch] = useState('');
-  const [cycle, setCycle] = useState('all');
-  const [selectedId, setSelectedId] = useState(null);
+  const [localCycle, setCycle] = useState('all');
+  const cycle = workspaceCycleId ?? localCycle;
+  const [selectedId, setSelectedId] = useState(initialObjectiveId ?? null);
   const [feedbackId, setFeedbackId] = useState(null);
   const [notice, setNotice] = useState('');
   const week = getWeek();
@@ -366,12 +360,7 @@ export default function OKRCheckIns({
   const displayedObjectives = scopedObjectives.filter(item =>
     (item.title + ' ' + (item.ownerName ?? '')).toLowerCase().includes(query));
   const byId = new Map(objectives.map(item => [item.id, item]));
-  const visibleEntries = checkIns.filter(entry => {
-    const objective = byId.get(entry.objectiveId);
-    return canReview(entry, objective, currentUser) ||
-      isOwner(entry.submittedBy.id, currentUser) ||
-      (objective && canCheckIn(objective, currentUser));
-  });
+  const visibleEntries = checkIns.filter(entry => canViewCheckIn(entry, byId.get(entry.objectiveId), currentUser));
   const history = visibleEntries.filter(entry => matchesCycle(entry) &&
     (entry.objectiveTitle + ' ' + entry.submittedBy.name).toLowerCase().includes(query))
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
@@ -381,46 +370,36 @@ export default function OKRCheckIns({
   const checkedInCount = scopedObjectives.filter(item => checkedIn.has(item.id)).length;
   const selected = byId.get(selectedId);
   const feedbackEntry = visibleEntries.find(entry => entry.id === feedbackId);
+  const isInactive = Boolean(cycleStatus && cycleStatus !== 'Active');
 
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1400, mx: 'auto',
-      '& .MuiButton-root, & .MuiTab-root': { textTransform: 'none' } }}>
+    <Page>
+      <PageHeader eyebrow="Review" title="Check-ins"
+        description={isInactive ? 'Review saved progress and feedback.' : checkedInCount + ' of ' + scopedObjectives.length + ' objectives checked in · Week of ' + week.label} />
       <Stack spacing={2}>
-        <Box>
-          <Typography component="h1" sx={{ fontSize: { xs: 22, md: 25 }, fontWeight: 700, letterSpacing: '-0.04em' }}>
-            Progress &amp; Check-ins
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            {checkedInCount} of {scopedObjectives.length} objectives checked in · Week of {week.label}
-          </Typography>
-        </Box>
         {notice && <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>}
+        {isInactive && <Alert severity="info" variant="outlined">
+          {cycleStatus === 'Draft' ? 'Weekly check-ins open when this cycle is activated.' : 'This cycle is read-only. Its check-in history is still available.'}
+        </Alert>}
 
-        <Paper variant="outlined" sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' }, borderRadius: 2 }}>
-          {statuses.map(item => (
-            <Stack key={item.label} direction="row" sx={{ alignItems: 'baseline', gap: 1, px: 2, py: 1.5 }}>
-              <Typography fontSize={22} fontWeight={700} color={item.color + '.main'}>
-                {scopedObjectives.filter(objective => (objective.status || 'On Track') === item.label).length}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">{item.label}</Typography>
-            </Stack>
-          ))}
-        </Paper>
+        <MetricStrip items={statuses.map(item => ({
+          label: item.label,
+          value: scopedObjectives.filter(objective => (objective.status || 'On Track') === item.label).length,
+          color: item.color + '.main',
+        }))} />
 
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField label="Search objectives or people" size="small" value={search}
-            onChange={event => setSearch(event.target.value)} sx={{ flex: 1 }}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> } }} />
-          <TextField select size="small" label="OKR cycle" value={cycle} onChange={event => setCycle(event.target.value)}
+          <SearchField label="Search objectives or people" value={search} onChange={setSearch} />
+          {workspaceCycleId == null && <TextField select size="small" label="OKR cycle" value={cycle} onChange={event => setCycle(event.target.value)}
             sx={{ minWidth: { sm: 180 } }}>
             <MenuItem value="all">All cycles</MenuItem>
             {cycles.map(item => <MenuItem key={item.id} value={String(item.id)}>{item.name}</MenuItem>)}
-          </TextField>
+          </TextField>}
         </Stack>
 
         <Tabs value={tab} onChange={(_, value) => setTab(value)} aria-label="Check-in views"
           sx={{ borderBottom: 1, borderColor: 'divider' }}>
-          <Tab id="weekly-tab" aria-controls="weekly-panel" value="weekly" label="Weekly check-in" />
+          <Tab id="weekly-tab" aria-controls="weekly-panel" value="weekly" label="Weekly check-in" disabled={isInactive} />
           <Tab id="history-tab" aria-controls="history-panel" value="history" label="History" />
         </Tabs>
 
@@ -442,7 +421,7 @@ export default function OKRCheckIns({
                   </Box>
                   <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                     <Typography variant="body2" fontWeight={600}>{item.progress ?? 0}%</Typography>
-                    <StatusChip status={item.status || 'On Track'} />
+                    <StatusBadge status={item.status} />
                     {onSaveCheckIn && <Button size="small" startIcon={<EventNote />}
                       onClick={() => setSelectedId(item.id)}>Check in</Button>}
                   </Stack>
@@ -471,7 +450,7 @@ export default function OKRCheckIns({
         )}
       </Stack>
 
-      {selected && onSaveCheckIn && (
+      {selected && canCheckIn(selected, currentUser) && onSaveCheckIn && (
         <CheckInDialog key={selected.id} objective={selected} currentUser={currentUser} week={week}
           onClose={() => setSelectedId(null)}
           onSave={async payload => {
@@ -489,6 +468,6 @@ export default function OKRCheckIns({
             setNotice('Feedback saved.');
           }} />
       )}
-    </Box>
+    </Page>
   );
 }

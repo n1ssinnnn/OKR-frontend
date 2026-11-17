@@ -1,37 +1,38 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  Alert, Avatar, Box, Button, Checkbox, Chip, Collapse, CssBaseline, Dialog,
+  Alert, Avatar, Box, Button, Checkbox, Chip, Collapse, Dialog,
   DialogActions, DialogContent, DialogTitle, Divider, Drawer, FormControlLabel,
-  IconButton, InputAdornment, LinearProgress, MenuItem, Paper, Snackbar, Stack,
-  TextField, ThemeProvider, Tooltip, Typography, createTheme,
+  IconButton, LinearProgress, MenuItem, Paper, Snackbar, Stack,
+  Tab, Tabs, TextField, Typography,
 } from '@mui/material';
 import Add from '@mui/icons-material/Add';
 import AttachFile from '@mui/icons-material/AttachFile';
 import Close from '@mui/icons-material/Close';
-import DarkMode from '@mui/icons-material/DarkMode';
 import DeleteOutline from '@mui/icons-material/DeleteOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
-import LightMode from '@mui/icons-material/LightMode';
 import LinkIcon from '@mui/icons-material/Link';
-import Search from '@mui/icons-material/Search';
 import Send from '@mui/icons-material/Send';
 import TrackChanges from '@mui/icons-material/TrackChanges';
+import EventNote from '@mui/icons-material/EventNote';
+import AccountTree from '@mui/icons-material/AccountTree';
+import { MetricStrip, Page, PageHeader, SearchField, StatusBadge, STATUS_COLORS } from '../workspace/design.jsx';
+import { INITIAL_CYCLES, cycleIsWritable } from '../workspace/cycles.js';
 
 // Optional named exports let App.jsx own one shared dataset for Modules 3 and 4.
-export const OKR_CYCLES = [{ id: 'h1-2026', name: 'H1 2026' }, { id: 'h2-2026', name: 'H2 2026' }];
-const USERS = [
-  { id: 1, name: 'Dr. Arisara (Advisor)', department: 'Policy Strategy' },
-  { id: 2, name: 'Lead Engineer Team', department: 'Engineering Hub' },
-  { id: 5, name: 'Campaign Director', department: 'Marketing' },
-  { id: 4, name: 'Policy Drafter', department: 'Policy Strategy' },
-  { id: 3, name: 'LMS Developer', department: 'Engineering Hub' },
-  { id: 6, name: 'AI Media Artist', department: 'Marketing' },
+export const OKR_CYCLES = INITIAL_CYCLES;
+export const OKR_OWNERS = [
+  { id: 1, name: 'Dr. Arisara (Advisor)', department: 'Policy Strategy', level: 'Company' },
+  { id: 2, name: 'Lead Engineer Team', department: 'Engineering Hub', level: 'Team' },
+  { id: 5, name: 'Campaign Director', department: 'Marketing', level: 'Team' },
+  { id: 4, name: 'Policy Drafter', department: 'Policy Strategy', level: 'Team' },
+  { id: 3, name: 'LMS Developer', department: 'Engineering Hub', level: 'Individual' },
+  { id: 6, name: 'AI Media Artist', department: 'Marketing', level: 'Individual' },
 ];
+const USERS = OKR_OWNERS;
 const TYPES = ['NUMERIC', 'PERCENTAGE', 'BOOLEAN', 'MILESTONE'];
 const STATUSES = ['On Track', 'At Risk', 'Off Track'];
-const STATUS_COLORS = { 'On Track': 'success', 'At Risk': 'warning', 'Off Track': 'error', Completed: 'success' };
 const newId = prefix => `${prefix}-${globalThis.crypto.randomUUID()}`;
 const clone = value => JSON.parse(JSON.stringify(value));
 
@@ -101,7 +102,7 @@ function readAttachment(file) {
     reader.readAsDataURL(file);
   });
 }
-function krSummary(kr) {
+export function krSummary(kr) {
   if (kr.metricType === 'BOOLEAN') return Number(kr.currentValue) === 1 ? 'Achieved' : 'Not achieved';
   if (kr.metricType === 'MILESTONE') return `${kr.milestones?.filter(m => m.completed).length || 0} / ${kr.milestones?.length || 0} milestones`;
   const suffix = kr.metricType === 'PERCENTAGE' ? '%' : '';
@@ -116,14 +117,17 @@ function blankKR(ownerId) {
  * onObjectivesChange may return a Promise. There is no backend in this file.
  */
 export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objectives: suppliedObjectives,
-  cycles = OKR_CYCLES, users = USERS, onObjectivesChange }) {
+  cycles = OKR_CYCLES, users = USERS, onObjectivesChange, workspaceCycleId, onCycleChange,
+  initialObjectiveId, onOpenCheckIn, onOpenAlignment, embedded = false }) {
   const [demoObjectives, setDemoObjectives] = useState(INITIAL_OBJECTIVES);
-  const [mode, setMode] = useState('dark');
   const [query, setQuery] = useState('');
-  const [cycleId, setCycleId] = useState(cycles[0]?.id || '');
+  const [localCycleId, setLocalCycleId] = useState(cycles[0]?.id || '');
+  const cycleId = workspaceCycleId ?? localCycleId;
+  const setCycleId = onCycleChange ?? setLocalCycleId;
   const [status, setStatus] = useState('all');
   const [expandedIds, setExpandedIds] = useState(new Set());
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialObjectiveId ?? null);
+  const [detailTab, setDetailTab] = useState('results');
   const [form, setForm] = useState(null);
   const [progressForm, setProgressForm] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
@@ -131,7 +135,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
   const [comment, setComment] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(() => (suppliedObjectives ?? INITIAL_OBJECTIVES).find(item => item.id === initialObjectiveId)?.notes || '');
   const [reference, setReference] = useState({ title: '', url: '' });
   const controlled = suppliedObjectives !== undefined;
   const objectives = controlled ? suppliedObjectives : demoObjectives;
@@ -144,15 +148,10 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
   const departments = [...new Set(users.map(u => u.department))].filter(Boolean).sort();
   const isAdmin = ['Admin', 'Executive'].includes(currentUser?.role);
   const formDepartments = isAdmin ? departments : departments.filter(d => d === currentUser?.department);
-  const formUsers = form ? users.filter(u => form.level === 'Company' || u.department === form.department) : [];
+  const originalFormGoal = objectives.find(goal => goal.id === form?.id && goal.department === form.department);
+  const existingOwners = new Set(originalFormGoal ? [originalFormGoal.ownerId, ...originalFormGoal.keyResults.map(kr => kr.ownerId)].map(String) : []);
+  const formUsers = form ? users.filter(u => form.level === 'Company' || u.department === form.department || existingOwners.has(String(u.id))) : [];
   const totalWeight = form?.keyResults.reduce((sum, kr) => sum + Number(kr.weight || 0), 0) || 0;
-  const theme = useMemo(() => createTheme({
-    palette: { mode, primary: { main: mode === 'dark' ? '#4ECDC4' : '#087F78' }, secondary: { main: '#A389F4' },
-      background: { default: mode === 'dark' ? '#0F1115' : '#F4F7FE', paper: mode === 'dark' ? '#1A1D24' : '#FFFFFF' },
-      divider: mode === 'dark' ? '#2A2D3A' : '#DCE3ED', text: { secondary: mode === 'dark' ? '#A1A9BC' : '#586477' } },
-    typography: { fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif' }, shape: { borderRadius: 8 },
-    components: { MuiButton: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600 } } } },
-  }), [mode]);
 
   async function persist(next, message) {
     setSaving(true); setError('');
@@ -165,6 +164,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
     finally { setSaving(false); }
   }
   function selectObjective(objective) {
+    setDetailTab('results');
     setSelectedId(objective.id); setNote(objective.notes || ''); setComment(''); setReference({ title: '', url: '' }); setError('');
   }
   function openForm(objective) {
@@ -190,6 +190,11 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
   async function saveObjective(event) {
     event.preventDefault();
     if (!form || !writable || !canEdit(form, currentUser)) return;
+    const targetCycle = cycles.find(cycle => cycle.id === form.cycleId);
+    if (!targetCycle || (targetCycle.status && !cycleIsWritable(targetCycle))) {
+      setError('Choose a draft or active cycle.');
+      return;
+    }
     const existing = objectives.find(o => o.id === form.id);
     if (existing && !canEdit(existing, currentUser)) return;
     if (!form.title.trim()) { setError('Enter an objective title.'); return; }
@@ -211,13 +216,13 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
     }
     if (existing && (existing.level !== form.level || existing.cycleId !== form.cycleId || existing.department !== form.department) &&
       (existing.parentId || objectives.some(o => o.parentId === existing.id))) {
-      setError('This objective has alignment links. Remove its parent/child links in Module 4 before changing its level, cycle, or department.'); return;
+      setError('This objective has alignment links. Remove its parent/child links in Alignment before changing its level, cycle, or department.'); return;
     }
     const owner = users.find(u => String(u.id) === String(form.ownerId));
     const updated = normalizeObjective({ ...form, title: form.title.trim(), description: form.description.trim(), ownerId: owner.id, ownerName: owner.name,
       keyResults: form.keyResults.map(kr => ({ ...kr, title: kr.title.trim(), weight: Number(kr.weight), startValue: Number(kr.startValue), targetValue: Number(kr.targetValue), currentValue: Number(kr.currentValue) })) });
     const next = existing ? objectives.map(o => o.id === updated.id ? updated : o) : [updated, ...objectives];
-    if (await persist(next, existing ? 'Objective updated.' : 'Objective created. Link it to a parent in Module 4.')) {
+    if (await persist(next, existing ? 'Objective updated.' : 'Objective created. Link it to a parent in Alignment.')) {
       setForm(null); setCycleId(updated.cycleId); setStatus('all'); setQuery('');
       if (selectedId === updated.id) setNote(updated.notes || '');
     }
@@ -262,46 +267,27 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
   }
   async function deleteObjective() {
     if (!sourceToDelete || !writable || !canEdit(sourceToDelete, currentUser)) return;
-    if (objectives.some(o => o.parentId === deleteId)) { setError('Unlink child objectives in Module 4 before deleting this objective.'); return; }
+    if (objectives.some(o => o.parentId === deleteId)) { setError('Unlink child objectives in Alignment before deleting this objective.'); return; }
     if (await persist(objectives.filter(o => o.id !== deleteId), 'Objective deleted.')) { setDeleteId(null); setSelectedId(null); }
   }
 
   return (
-    <ThemeProvider theme={theme}><CssBaseline />
-      <Box sx={{ minHeight: '100%', bgcolor: 'background.default', color: 'text.primary', p: { xs: 2, md: 3 }, minWidth: 0 }}>
-        <Box sx={{ maxWidth: 1400, mx: 'auto' }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 2, mb: 2.5 }}>
-            <Box>
-              <Typography component="h1" sx={{ fontSize: { xs: 22, md: 25 }, fontWeight: 700, letterSpacing: '-0.04em' }}>Objectives & Key Results</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Manage goals and track measurable results.</Typography>
-            </Box>
-            <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-              <Tooltip title={`Switch to ${mode === 'dark' ? 'light' : 'dark'} mode`}>
-                <IconButton size="small" aria-label="Toggle color theme" onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}>{mode === 'dark' ? <LightMode fontSize="small" /> : <DarkMode fontSize="small" />}</IconButton>
-              </Tooltip>
-              {writable && isLeader(currentUser) && <Button variant="contained" disableElevation startIcon={<Add />} onClick={() => openForm()}>New objective</Button>}
-            </Stack>
-          </Stack>
-          {!controlled && <Alert severity="info" sx={{ mb: 2 }}>Demo data. Changes remain in this page until it is unmounted or refreshed.</Alert>}
-
-          <Paper variant="outlined" sx={{ borderRadius: '12px', mb: 2.5, display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, overflow: 'hidden' }}>
-            {[
-              { label: 'Objectives', value: cycleObjectives.length },
-              { label: 'Key Results', value: cycleObjectives.reduce((sum, o) => sum + o.keyResults.length, 0) },
-              { label: 'Average progress', value: `${cycleObjectives.length ? Math.round(cycleObjectives.reduce((sum, o) => sum + o.progress, 0) / cycleObjectives.length) : 0}%` },
-              { label: 'Completed', value: cycleObjectives.filter(o => o.progress === 100).length },
-            ].map((metric, index) => <Stack key={metric.label} direction="row" sx={{ alignItems: 'baseline', gap: 1.25, px: 2.5, py: 1.75, borderLeft: index ? '1px solid' : 0, borderColor: 'divider' }}>
-              <Typography sx={{ fontSize: 23, fontWeight: 700, letterSpacing: '-0.04em' }}>{metric.value}</Typography>
-              <Typography variant="caption" color="text.secondary">{metric.label}</Typography>
-            </Stack>)}
-          </Paper>
-
-          <Stack direction={{ xs: 'column', md: 'row' }} sx={{ gap: 1.5, mb: 2 }}>
-            <TextField size="small" label="Search goals or owners" value={query} onChange={e => setQuery(e.target.value)} sx={{ flex: 1 }}
-              slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> } }} />
-            <TextField select size="small" label="OKR cycle" value={cycleId} sx={{ minWidth: 150 }} onChange={e => setCycleId(e.target.value)}>
+    <>
+      <Page sx={embedded ? { px: 0, py: 2.5 } : undefined}>
+        <PageHeader compact={embedded} eyebrow="Plan" title="Objectives & key results"
+          description="Set outcomes, assign owners, and define how you’ll measure success."
+          actions={writable && isLeader(currentUser) && <Button variant="contained" startIcon={<Add />} onClick={() => openForm()}>New objective</Button>} />
+        <MetricStrip items={[
+          { label: 'Objectives', value: cycleObjectives.length },
+          { label: 'Key results', value: cycleObjectives.reduce((sum, item) => sum + item.keyResults.length, 0) },
+          { label: 'Average progress', value: (cycleObjectives.length ? Math.round(cycleObjectives.reduce((sum, item) => sum + item.progress, 0) / cycleObjectives.length) : 0) + '%' },
+          { label: 'Completed', value: cycleObjectives.filter(item => item.status === 'Completed').length },
+        ]} />
+        <Stack direction={{ xs: "column", md: "row" }} sx={{ gap: 1.5, mb: 2 }}>
+          <SearchField label="Search objectives or owners" value={query} onChange={setQuery} />
+            {workspaceCycleId == null && <TextField select size="small" label="OKR cycle" value={cycleId} sx={{ minWidth: 150 }} onChange={e => setCycleId(e.target.value)}>
               {cycles.length === 0 && <MenuItem value="">No cycles</MenuItem>}{cycles.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
-            </TextField>
+            </TextField>}
             <TextField select size="small" label="Status" value={status} onChange={e => setStatus(e.target.value)} sx={{ minWidth: 150 }}>
               <MenuItem value="all">All statuses</MenuItem>{[...STATUSES, 'Completed'].map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
             </TextField>
@@ -338,7 +324,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
                     <LinearProgress variant="determinate" value={objective.progress} aria-label={`${objective.title} progress`} sx={{ height: 4, borderRadius: 2 }} />
                   </Box>
                   <Stack direction={{ xs: 'row', md: 'column' }} sx={{ alignItems: { xs: 'center', md: 'flex-end' }, justifyContent: 'space-between', gap: 0.75 }}>
-                    <Chip label={objective.status} color={STATUS_COLORS[objective.status] || 'default'} size="small" variant="outlined" sx={{ height: 23, fontSize: 11 }} />
+                    <StatusBadge status={objective.status} />
                     <Button size="small" onClick={() => selectObjective(objective)} sx={{ minWidth: 0, px: 0.5, fontSize: 12 }}>View details</Button>
                   </Stack>
                 </Box>
@@ -361,9 +347,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Try another cycle or clear your filters.</Typography>
             </Box>}
           </Paper>
-        </Box>
-      </Box>
-
+      </Page>
 
       <Drawer anchor="right" open={Boolean(selected)} onClose={() => { if (!saving) setSelectedId(null); }} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 580 }, p: 3 } } }}>
         {selected && <Stack spacing={2.5}>
@@ -376,17 +360,32 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
           <LinearProgress variant="determinate" value={selected.progress} sx={{ height: 6, borderRadius: 3 }} />
           {error && !form && !progressForm && !deleteId && <Alert severity="error">{error}</Alert>}
           <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
-            {writable && selected.keyResults.some(kr => canUpdateKR(selected, kr, currentUser)) && <Button disabled={saving} variant="contained" onClick={() => { setError(''); setProgressForm(clone(selected)); }}>Update progress</Button>}
+            {onOpenCheckIn && writable && (canEdit(selected, currentUser) || isOwner(selected.ownerId, currentUser) ||
+              selected.keyResults.some(kr => isOwner(kr.ownerId, currentUser))) && (
+              <Button disabled={saving} variant="contained" startIcon={<EventNote />} onClick={() => onOpenCheckIn(selected)}>Weekly check-in</Button>
+            )}
+            {writable && selected.keyResults.some(kr => canUpdateKR(selected, kr, currentUser)) && <Button disabled={saving} variant="outlined" onClick={() => { setError(''); setProgressForm(clone(selected)); }}>Update progress</Button>}
+            {onOpenAlignment && <Button disabled={saving} startIcon={<AccountTree />} onClick={() => onOpenAlignment(selected)}>View alignment</Button>}
             {writable && canEdit(selected, currentUser) && <><Button disabled={saving} startIcon={<EditOutlined />} variant="outlined" onClick={() => openForm(selected)}>Edit</Button><Button disabled={saving} color="error" startIcon={<DeleteOutline />} onClick={() => { setError(''); setDeleteId(selected.id); }}>Delete</Button></>}
           </Stack>
-          <Divider /><Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Key Results</Typography>
+          <Tabs value={detailTab} onChange={(_, next) => setDetailTab(next)} aria-label="Objective details" variant="scrollable"
+            sx={{ borderBottom: 1, borderColor: 'divider' }}>
+            <Tab label="Results" value="results" id="details-results" aria-controls="details-panel" />
+            <Tab label="Notes & files" value="resources" id="details-resources" aria-controls="details-panel" />
+            <Tab label="Discussion" value="discussion" id="details-discussion" aria-controls="details-panel" />
+          </Tabs>
+          <Stack id="details-panel" role="tabpanel" aria-labelledby={'details-' + detailTab} spacing={1.75}>
+          {detailTab === 'results' && <>
+          {!selected.keyResults.length && <Typography variant="body2" color="text.secondary">No key results yet. Edit the objective to add its first result.</Typography>}
           {selected.keyResults.map(kr => <Paper variant="outlined" key={kr.id} sx={{ p: 2 }}>
             <Typography variant="body2" sx={{ fontWeight: 700 }}>{kr.title}</Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", my: 1 }}>{kr.metricType} · {krSummary(kr)} · Weight {kr.weight}%</Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>Owner: {users.find(u => String(u.id) === String(kr.ownerId))?.name || selected.ownerName}</Typography>
             <LinearProgress variant="determinate" value={krProgress(kr)} /><Typography variant="caption">{Math.round(krProgress(kr))}% complete</Typography>
           </Paper>)}
-          <Divider /><Typography sx={{ fontWeight: 700 }}>Notes</Typography>
+          </>}
+          {detailTab === 'resources' && <>
+          <Typography sx={{ fontWeight: 700 }}>Notes</Typography>
           <TextField multiline minRows={3} label="Objective notes" value={note} onChange={e => setNote(e.target.value)} disabled={saving || !writable || !canContribute(selected, currentUser)} />
           {writable && canContribute(selected, currentUser) && <Button disabled={saving || note === (selected.notes || '')} onClick={() => contribute({ notes: note }, 'Notes saved.')}>Save notes</Button>}
           <Divider /><Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}><Typography sx={{ fontWeight: 700 }}>Evidence</Typography>
@@ -407,15 +406,18 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
             <TextField label="Reference URL" placeholder="https://…" size="small" required value={reference.url} onChange={e => setReference({ ...reference, url: e.target.value })} disabled={saving} />
             <Button type="submit" disabled={saving || !reference.url.trim()} startIcon={<Add />}>Add reference</Button>
           </Stack>}
-          <Divider /><Typography sx={{ fontWeight: 700 }}>Comments</Typography>
+          </>}
+          {detailTab === 'discussion' && <>
+          {!(selected.comments || []).length && <Typography variant="body2" color="text.secondary">No comments yet.</Typography>}
           {(selected.comments || []).map(item => <Paper key={item.id} variant="outlined" sx={{ p: 2 }}>
             <Stack direction="row" sx={{ gap: 1, alignItems: "center", mb: 1 }}><Avatar sx={{ width: 28, height: 28, fontSize: 12 }}>{item.author?.charAt(0) || '?'}</Avatar><Typography variant="caption" sx={{ fontWeight: 700 }}>{item.author}</Typography></Stack>
-            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.text}</Typography><Typography variant="caption" color="text.secondary">{new Date(item.createdAt).toLocaleString()}</Typography>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.text}</Typography><Typography variant="caption" color="text.secondary">{item.createdAt ? new Date(item.createdAt).toLocaleString() : item.timestamp}</Typography>
           </Paper>)}
           {writable && canContribute(selected, currentUser) && <Stack component="form" onSubmit={postComment} sx={{ gap: 1 }}>
             <TextField label="Add a comment" multiline minRows={2} value={comment} onChange={e => setComment(e.target.value)} disabled={saving} /><Button type="submit" startIcon={<Send />} disabled={saving || !comment.trim()}>Post comment</Button>
           </Stack>}
-          <Typography variant="caption" color="text.secondary">Connect this objective to its parent in Module 4.</Typography>
+          </>}
+          </Stack>
         </Stack>}
       </Drawer>
 
@@ -430,7 +432,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
               <TextField select label="Level" value={form.level} disabled={saving} onChange={e => updateDepartment(e.target.value === 'Company' ? 'Company' : (formDepartments[0] || ''), e.target.value)}>
                 {(isAdmin ? ['Company', 'Team', 'Individual'] : ['Team', 'Individual']).map(level => <MenuItem key={level} value={level}>{level}</MenuItem>)}
               </TextField>
-              <TextField select label="Cycle" value={form.cycleId} disabled={saving} onChange={e => setForm({ ...form, cycleId: e.target.value })}>{cycles.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}</TextField>
+              <TextField select label="Cycle" value={form.cycleId} disabled={saving} onChange={e => setForm({ ...form, cycleId: e.target.value })}>{cycles.map(c => <MenuItem key={c.id} value={c.id} disabled={Boolean(c.status) && !cycleIsWritable(c)}>{c.name}</MenuItem>)}</TextField>
               <TextField select label="Department" value={form.department} disabled={saving || form.level === 'Company'} onChange={e => updateDepartment(e.target.value)}>
                 {(form.level === 'Company' ? ['Company'] : formDepartments).map(d => <MenuItem key={d} value={d}>{d}</MenuItem>)}
               </TextField>
@@ -493,6 +495,6 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
         <Typography variant="body2">Delete “{sourceToDelete?.title}” and its Key Results from the current dataset?</Typography>{error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
       </DialogContent><DialogActions><Button disabled={saving} onClick={() => setDeleteId(null)}>Cancel</Button><Button color="error" disabled={saving} onClick={deleteObjective}>Delete objective</Button></DialogActions></Dialog>
       <Snackbar open={Boolean(notice)} autoHideDuration={5000} onClose={() => setNotice(null)}><Alert variant="filled" severity={notice?.severity || 'success'} onClose={() => setNotice(null)}>{notice?.text}</Alert></Snackbar>
-    </ThemeProvider>
+    </>
   );
 }

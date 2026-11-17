@@ -1,23 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Alert, Avatar, Box, Button, Chip, CssBaseline, Dialog, DialogActions,
-  DialogContent, DialogTitle, Divider, Drawer, IconButton, InputAdornment,
-  LinearProgress, MenuItem, Paper, Snackbar, Stack, TextField, ThemeProvider,
-  ToggleButton, ToggleButtonGroup, Tooltip, Typography, createTheme,
+  Alert, Avatar, Box, Button, Chip, Dialog, DialogActions,
+  DialogContent, DialogTitle, Divider, Drawer, IconButton,
+  LinearProgress, MenuItem, Paper, Snackbar, Stack, TextField,
+  ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import AccountTree from '@mui/icons-material/AccountTree';
 import Apartment from '@mui/icons-material/Apartment';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import Close from '@mui/icons-material/Close';
-import DarkMode from '@mui/icons-material/DarkMode';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import Groups from '@mui/icons-material/Groups';
-import LightMode from '@mui/icons-material/LightMode';
 import LinkIcon from '@mui/icons-material/Link';
 import LinkOff from '@mui/icons-material/LinkOff';
 import PersonOutlined from '@mui/icons-material/PersonOutlined';
-import Search from '@mui/icons-material/Search';
+import { MetricStrip, Page, PageHeader, SearchField } from '../workspace/design.jsx';
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined';
 import ViewList from '@mui/icons-material/ViewList';
 
@@ -129,15 +127,15 @@ function ObjectiveCard({ objective, issue, selected, onSelect, childCount, colla
  * IDs, parentId, and cycleId use strings. Team/Individual goals need department.
  */
 export default function OKRAlignment({ currentUser = { role: 'Employee' }, objectives: suppliedObjectives,
-  cycles = DEMO_CYCLES, onObjectivesChange }) {
+  cycles = DEMO_CYCLES, onObjectivesChange, workspaceCycleId, initialObjectiveId, onOpenObjective, embedded = false }) {
   const [demoObjectives, setDemoObjectives] = useState(DEMO_OBJECTIVES);
-  const [mode, setMode] = useState('dark');
-  const [view, setView] = useState('map');
-  const [cycleId, setCycleId] = useState(cycles[0]?.id || '');
+  const [view, setView] = useState('tree');
+  const [localCycleId, setCycleId] = useState(cycles[0]?.id || '');
+  const cycleId = workspaceCycleId ?? localCycleId;
   const [department, setDepartment] = useState('all');
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState(new Set());
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialObjectiveId ?? null);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [linkForm, setLinkForm] = useState(null);
   const [formError, setFormError] = useState('');
@@ -146,16 +144,6 @@ export default function OKRAlignment({ currentUser = { role: 'Employee' }, objec
   const controlled = suppliedObjectives !== undefined;
   const objectives = controlled ? suppliedObjectives : demoObjectives;
   const writable = !controlled || typeof onObjectivesChange === 'function';
-  const theme = useMemo(() => createTheme({
-    palette: { mode, primary: { main: mode === 'dark' ? '#4ECDC4' : '#087F78' },
-      secondary: { main: '#A389F4' },
-      background: { default: mode === 'dark' ? '#0F1115' : '#F4F7FE', paper: mode === 'dark' ? '#1A1D24' : '#FFFFFF' },
-      divider: mode === 'dark' ? '#2A2D3A' : '#DCE3ED',
-      text: { secondary: mode === 'dark' ? '#A1A9BC' : '#586477' } },
-    typography: { fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif' },
-    shape: { borderRadius: 8 },
-    components: { MuiButton: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600 } } } },
-  }), [mode]);
 
   const byId = useMemo(() => new Map(objectives.map(o => [o.id, o])), [objectives]);
   const cycleObjectives = objectives.filter(o => o.cycleId === cycleId);
@@ -265,49 +253,28 @@ export default function OKRAlignment({ currentUser = { role: 'Employee' }, objec
   }
 
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <Box sx={{ minHeight: '100%', bgcolor: 'background.default', p: { xs: 2, md: 3 }, color: 'text.primary', minWidth: 0 }}>
-        <Box sx={{ maxWidth: 1500, mx: 'auto' }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 2, mb: 2.5 }}>
-            <Box>
-              <Typography component="h1" sx={{ fontSize: { xs: 22, md: 25 }, fontWeight: 700, letterSpacing: '-0.04em' }}>OKR Alignment</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>See how each goal supports the bigger picture.</Typography>
-            </Box>
-            <Stack direction="row" sx={{ gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-              <Tooltip title={`Switch to ${mode === 'dark' ? 'light' : 'dark'} mode`}>
-                <IconButton size="small" aria-label="Toggle color theme" onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}>
-                  {mode === 'dark' ? <LightMode fontSize="small" /> : <DarkMode fontSize="small" />}
-                </IconButton>
-              </Tooltip>
-              <Button variant="text" startIcon={<VerifiedOutlined />} onClick={() => setVerificationOpen(true)}>Verify alignment</Button>
-              {writable && editable.length > 0 && <Button variant="contained" disableElevation startIcon={<LinkIcon />} onClick={() => openLink()}>Link objective</Button>}
-            </Stack>
-          </Stack>
-
-          {!controlled && <Alert severity="info" sx={{ mb: 2 }}>Demo data. Changes remain in this page until it is unmounted or refreshed.</Alert>}
-          <Paper variant="outlined" sx={{ borderRadius: '12px', mb: 2.5, display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, overflow: 'hidden' }}>
-            {[
-              { label: 'Company goals', value: cycleObjectives.filter(o => o.level === 'Company').length },
-              { label: 'Team & individual', value: nonCompany.length },
-              { label: 'Fully aligned', value: `${alignmentRate}%` },
-              { label: 'Need alignment', value: problems.length },
-            ].map((metric, index) => <Stack key={metric.label} direction="row" sx={{ alignItems: 'baseline', gap: 1.25, px: 2.5, py: 1.75, borderLeft: index ? '1px solid' : 0, borderColor: 'divider' }}>
-              <Typography sx={{ fontSize: 23, fontWeight: 700, letterSpacing: '-0.04em', color: metric.label === 'Need alignment' && problems.length ? 'warning.main' : 'text.primary' }}>{metric.value}</Typography>
-              <Typography variant="caption" color="text.secondary">{metric.label}</Typography>
-            </Stack>)}
-          </Paper>
-
-          <Box sx={{ mb: 2 }}>
-            <Stack direction={{ xs: 'column', lg: 'row' }} sx={{ gap: 1.5 }}>
-              <TextField label="Search goals or owners" size="small" value={query} onChange={e => setQuery(e.target.value)}
-                slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> } }}
-                sx={{ flex: 1, minWidth: 180 }} />
-              <TextField select label="OKR cycle" size="small" value={cycleId} sx={{ minWidth: 150 }}
+    <>
+      <Page sx={embedded ? { px: 0, py: 2.5 } : undefined}>
+        <PageHeader compact={embedded} eyebrow="Plan" title="Alignment"
+          description="Connect individual and team goals to company priorities."
+          actions={<>
+            <Button variant="outlined" startIcon={<VerifiedOutlined />} onClick={() => setVerificationOpen(true)}>Verify alignment</Button>
+            {writable && editable.length > 0 && <Button variant="contained" startIcon={<LinkIcon />} onClick={() => openLink()}>Link objective</Button>}
+          </>} />
+        <MetricStrip items={[
+          { label: 'Company goals', value: cycleObjectives.filter(o => o.level === 'Company').length },
+          { label: 'Team & individual', value: nonCompany.length },
+          { label: 'Fully aligned', value: alignmentRate + '%' },
+          { label: 'Need alignment', value: problems.length, color: problems.length ? 'warning.main' : undefined },
+        ]} />
+        <Box sx={{ mb: 2 }}>
+          <Stack direction={{ xs: "column", md: "row" }} sx={{ gap: 1.5 }}>
+            <SearchField label="Search objectives or owners" value={query} onChange={setQuery} />
+              {workspaceCycleId == null && <TextField select label="OKR cycle" size="small" value={cycleId} sx={{ minWidth: 150 }}
                 onChange={e => { setCycleId(e.target.value); setDepartment('all'); setSelectedId(null); setCollapsed(new Set()); }}>
                 {cycles.length === 0 && <MenuItem value="">No cycles</MenuItem>}
                 {cycles.map(cycle => <MenuItem value={cycle.id} key={cycle.id}>{cycle.name}</MenuItem>)}
-              </TextField>
+              </TextField>}
               <TextField select label="Department" size="small" value={department} onChange={e => setDepartment(e.target.value)} sx={{ minWidth: 185 }}>
                 <MenuItem value="all">All departments</MenuItem>
                 {departments.map(name => <MenuItem value={name} key={name}>{name}</MenuItem>)}
@@ -332,7 +299,7 @@ export default function OKRAlignment({ currentUser = { role: 'Employee' }, objec
               {visible.length === 0 ? <Stack sx={{ alignItems: "center", py: 7, gap: 1 }}>
                 <AccountTree sx={{ fontSize: 40, color: 'text.secondary' }} />
                 <Typography sx={{ fontWeight: 700 }}>{cycleObjectives.length ? 'No matching objectives' : 'No objectives in this cycle'}</Typography>
-                <Typography variant="body2" color="text.secondary">{cycleObjectives.length ? 'Try another search or department.' : 'Create objectives in Module 3, then connect them here.'}</Typography>
+                <Typography variant="body2" color="text.secondary">{cycleObjectives.length ? 'Try another search or department.' : 'Create an objective in the Objectives tab, then link it here.'}</Typography>
                 {filtering && <Button onClick={() => { setQuery(''); setDepartment('all'); }}>Clear filters</Button>}
               </Stack> : <Box sx={{ width: view === 'map' ? 'max-content' : '100%', minWidth: '100%' }}>
                 {companyRoots.map(o => <Box key={o.id} sx={{ mb: 3 }}>{renderBranch(o)}</Box>)}
@@ -346,8 +313,7 @@ export default function OKRAlignment({ currentUser = { role: 'Employee' }, objec
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 2 }}>
             Alignment checks structure and complete parent chains. Review whether each goal meaningfully supports its parent.
           </Typography>
-        </Box>
-      </Box>
+      </Page>
 
       <Drawer anchor="right" open={Boolean(selected)} onClose={() => setSelectedId(null)} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 440 }, p: 3 } } }}>
         {selected && <Stack sx={{ gap: 2.5 }}>
@@ -372,6 +338,7 @@ export default function OKRAlignment({ currentUser = { role: 'Employee' }, objec
             <Typography variant="caption" color="text.secondary">{o.level}</Typography><Typography variant="body2">{o.title}</Typography>
           </Box>)}
           <Alert severity={alignmentIssue(selected, byId) ? 'warning' : 'success'}>{alignmentIssue(selected, byId) || 'This objective has a valid alignment chain to Company level.'}</Alert>
+          {onOpenObjective && <Button variant="outlined" onClick={() => onOpenObjective(selected)}>Open objective</Button>}
           {writable && canManage(selected, currentUser) && <Button variant="contained" startIcon={<LinkIcon />} onClick={() => openLink(selected)}>{selected.parentId ? 'Manage parent link' : 'Link to a parent'}</Button>}
           <Typography variant="caption" color="text.secondary">Progress and objective content are managed in Module 3.</Typography>
         </Stack>}
@@ -423,6 +390,6 @@ export default function OKRAlignment({ currentUser = { role: 'Employee' }, objec
       <Snackbar open={Boolean(notice)} autoHideDuration={5000} onClose={() => setNotice(null)}>
         <Alert onClose={() => setNotice(null)} severity={notice?.severity || 'success'} variant="filled">{notice?.text}</Alert>
       </Snackbar>
-    </ThemeProvider>
+    </>
   );
 }

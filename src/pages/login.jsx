@@ -1,90 +1,80 @@
 import React, { useState } from 'react';
-import { 
-  Box, 
-  Card, 
-  Typography, 
-  TextField, 
-  Button, 
-  Divider, 
-  ThemeProvider, 
-  createTheme, 
-  CssBaseline,
-  Chip
-} from '@mui/material';
-import { LockOutlined } from '@mui/icons-material';
+import { Alert, Box, Button, Chip, Divider, Paper, Stack, TextField, Typography } from '@mui/material';
+import AccountTree from '@mui/icons-material/AccountTree';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import EventNote from '@mui/icons-material/EventNote';
+import GpsFixed from '@mui/icons-material/GpsFixed';
 
-// These represent the accounts stored in your database
 const demoAccounts = [
   { id: 1, name: 'Dr. Arisara', role: 'Executive', department: 'Policy Strategy', email: 'admin@school.edu' },
   { id: 2, name: 'Lead Engineer Team', role: 'Team Lead', department: 'Engineering Hub', email: 'manager@school.edu' },
   { id: 3, name: 'LMS Developer', role: 'Employee', department: 'Engineering Hub', email: 'employee@school.edu' },
 ];
 
+const workflow = [
+  { Icon: GpsFixed, title: 'Plan outcomes', text: 'Give each objective a clear owner and measurable results.' },
+  { Icon: AccountTree, title: 'Align the work', text: 'Connect team priorities to company goals.' },
+  { Icon: EventNote, title: 'Review weekly', text: 'Share progress, blockers, and feedback in one place.' },
+];
+
 export default function LoginScreen({ onLogin }) {
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
 
-  // Dark theme strictly for the login page
-  const theme = createTheme({
-    palette: { mode: 'dark', background: { default: '#0F1115', paper: '#1A1D24' }, primary: { main: '#4ECDC4' } },
-    typography: { fontFamily: '"Inter", sans-serif' },
-    shape: { borderRadius: 12 },
-  });
-
-  const handleManualLogin = (e) => {
-    e.preventDefault();
-    // Simulate a database check
-    const user = demoAccounts.find(u => u.email === email) || demoAccounts[0]; // defaults to admin if typing random stuff for testing
-    onLogin(user);
-  };
+  function signIn(event) {
+    event.preventDefault();
+    const account = demoAccounts.find(item => item.email === email.trim().toLowerCase());
+    if (!account) setError('Use one of the demo accounts below.');
+    else if (onLogin(account) === false) setError('This demo account is no longer in the directory.');
+  }
 
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <Box sx={{ minHeight: '100vh', width: '100vw', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2 }}>
-        
-        {/* Background ambient glow */}
-        <Box sx={{ position: 'absolute', top: '20%', left: '30%', width: 400, height: 400, bgcolor: 'rgba(78, 205, 196, 0.05)', borderRadius: '50%', filter: 'blur(100px)', pointerEvents: 'none' }} />
-        <Box sx={{ position: 'absolute', bottom: '20%', right: '30%', width: 400, height: 400, bgcolor: 'rgba(163, 137, 244, 0.05)', borderRadius: '50%', filter: 'blur(100px)', pointerEvents: 'none' }} />
-
-        <Card elevation={0} sx={{ width: '100%', maxWidth: 440, p: 5, border: '1px solid #2A2D3A', position: 'relative', zIndex: 1 }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 4 }}>
-            <Box sx={{ width: 48, height: 48, borderRadius: 3, bgcolor: 'primary.main', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#000', mb: 2 }}>
-              <LockOutlined />
-            </Box>
-            <Typography variant="h5" fontWeight={800} letterSpacing="-0.02em">Platform Access</Typography>
-            <Typography variant="body2" color="text.secondary" mt={0.5}>Sign in to manage your OKRs</Typography>
+    <Box sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: { xs: 2, sm: 4 }, bgcolor: 'background.default' }}>
+      <Paper variant="outlined" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.05fr 1fr' },
+        width: '100%', maxWidth: 980, overflow: 'hidden', borderRadius: 2 }}>
+        <Stack spacing={3} sx={{ p: { xs: 3, md: 4.5 }, bgcolor: 'action.selected',
+          borderRight: { md: 1 }, borderBottom: { xs: 1, md: 0 }, borderColor: 'divider' }}>
+          <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center' }}>
+            <Box sx={{ width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: 1, bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 800 }}>O</Box>
+            <Typography variant="subtitle1" fontWeight={750}>OKR Intelligent</Typography>
+          </Stack>
+          <Box>
+            <Typography component="h1" sx={{ fontSize: { xs: 28, md: 37 }, lineHeight: 1.13, letterSpacing: '-.05em', fontWeight: 750 }}>One workspace for your goals.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25 }}>Plan what matters and follow through week by week.</Typography>
           </Box>
-
-          <form onSubmit={handleManualLogin}>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, mb: 3 }}>
-              <TextField label="Corporate Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth required />
-              <TextField label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth required />
-            </Box>
-            <Button type="submit" variant="contained" fullWidth size="large" sx={{ py: 1.5, fontWeight: 700, borderRadius: 2 }}>
-              Authenticate
-            </Button>
-          </form>
-
-          <Divider sx={{ my: 4 }}>
-            <Typography variant="caption" color="text.secondary">FAST-TRACK DEMO LOGIN</Typography>
-          </Divider>
-
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            {demoAccounts.map(account => (
-              <Button 
-                key={account.id} 
-                variant="outlined" 
-                onClick={() => onLogin(account)}
-                sx={{ justifyContent: 'space-between', color: '#fff', borderColor: '#2A2D3A', '&:hover': { borderColor: 'primary.main' } }}
-              >
-                {account.name}
-                <Chip label={account.role} size="small" sx={{ height: 20, fontSize: '0.65rem', bgcolor: account.role === 'Executive' ? '#A389F430' : '#4ECDC430', color: account.role === 'Executive' ? '#A389F4' : '#4ECDC4' }} />
-              </Button>
+          <Stack spacing={1.75} sx={{ display: { xs: 'none', md: 'flex' } }}>
+            {workflow.map(({ Icon, title, text }) => (
+              <Stack key={title} direction="row" sx={{ gap: 1.25, alignItems: 'flex-start' }}>
+                <Icon sx={{ color: 'primary.main', mt: 0.25, fontSize: 20 }} />
+                <Box>
+                  <Typography variant="body2" fontWeight={650}>{title}</Typography>
+                  <Typography variant="caption" color="text.secondary">{text}</Typography>
+                </Box>
+              </Stack>
             ))}
+          </Stack>
+        </Stack>
+        <Stack spacing={2.25} sx={{ p: { xs: 3, md: 4 } }}>
+          <Box>
+            <Typography component="h2" variant="h5" fontWeight={750}>Open the workspace</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>Choose a demo account to explore its role and permissions.</Typography>
           </Box>
-        </Card>
-      </Box>
-    </ThemeProvider>
+          {demoAccounts.map(account => (
+            <Button key={account.id} variant="outlined" color="inherit" onClick={() => onLogin(account)} endIcon={<ArrowForward fontSize="small" />}
+              sx={{ justifyContent: 'space-between', gap: 1, minHeight: 46, borderColor: 'divider' }}>
+              <Box component="span" sx={{ flex: 1, textAlign: 'left' }}>{account.name}</Box>
+              <Chip component="span" label={account.role} size="small" variant="outlined" color="primary" />
+            </Button>
+          ))}
+          <Divider>Or use a demo email</Divider>
+          <Stack component="form" onSubmit={signIn} spacing={1.25}>
+            <TextField type="email" required size="small" label="Demo email" value={email}
+              onChange={event => { setEmail(event.target.value); setError(''); }} />
+            {error && <Alert severity="error">{error}</Alert>}
+            <Button type="submit" variant="contained" endIcon={<ArrowForward />}>Continue</Button>
+          </Stack>
+        </Stack>
+      </Paper>
+    </Box>
   );
 }
