@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Alert, Avatar, Box, Button, CssBaseline, IconButton, MenuItem, Stack, Tab, Tabs, TextField,
+  Alert, Avatar, Badge, Box, Button, CssBaseline, IconButton, MenuItem, Snackbar, Stack, Tab, Tabs, TextField,
   ThemeProvider, Tooltip, Typography,
 } from '@mui/material';
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import DarkMode from '@mui/icons-material/DarkMode';
 import EventNote from '@mui/icons-material/EventNote';
+import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import GpsFixed from '@mui/icons-material/GpsFixed';
 import LightMode from '@mui/icons-material/LightMode';
 import Logout from '@mui/icons-material/Logout';
@@ -15,13 +16,14 @@ import Settings from '@mui/icons-material/Settings';
 import OKRUserManagement, { INITIAL_PEOPLE } from './pages/module1.jsx';
 import OKRCycles from './pages/module2.jsx';
 import Delegation, { withDemoDelegation } from './workspace/Delegation.jsx';
-import OKRWorkspace, { INITIAL_OBJECTIVES, OKR_CYCLES } from './pages/module3.jsx';
+import OKRWorkspace, { INITIAL_OBJECTIVES, OKR_CYCLES, normalizeObjective } from './pages/module3.jsx';
 import OKRAlignment from './pages/module4.jsx';
-import OKRCheckIns from './pages/module5.jsx';
+import OKRCheckIns, { canCheckIn, CheckInDialog, getWeek } from './pages/module5.jsx';
 import SettingsPage from './pages/setting.jsx';
 import LoginScreen from './pages/login.jsx';
 import Overview from './workspace/Overview.jsx';
 import MyPerformance from './workspace/MyPerformance.jsx';
+import Approvals from './workspace/Approvals.jsx';
 import { createWorkspaceTheme, Page, PageHeader } from './workspace/design.jsx';
 import { cycleIsActive, cycleIsWritable } from './workspace/cycles.js';
 
@@ -44,6 +46,7 @@ const navigation = [
     { id: 'objectives', label: 'Goals', Icon: GpsFixed },
     { id: 'check-ins', label: 'Check-ins', Icon: EventNote },
     { id: 'performance', label: 'My performance', Icon: PersonOutlined },
+    { id: 'approvals', label: 'Approvals', Icon: NotificationsOutlined },
   ] },
   { label: 'Organization', pages: [
     { id: 'users', label: 'People', Icon: PeopleAlt },
@@ -54,36 +57,56 @@ const navigation = [
 export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [location, setLocation] = useState({ view: 'overview' });
+  const [checkInObjectiveId, setCheckInObjectiveId] = useState(null);
+  const [checkInSaved, setCheckInSaved] = useState(false);
   const [cycles, setCycles] = useState(OKR_CYCLES);
   const [cycleId, setCycleId] = useState(OKR_CYCLES[0]?.id ?? '');
   const [mode, setMode] = useState('dark');
   const [weeklyReminder, setWeeklyReminder] = useState(true);
   const [people, setPeople] = useState(INITIAL_PEOPLE);
   const [teamLeads, setTeamLeads] = useState({});
+  const [trusted, setTrusted] = useState({});
+  const [requests, setRequests] = useState([]);
+  const [saveMessage, setSaveMessage] = useState('');
   const [workspace, setWorkspace] = useState(() => ({
     objectives: demoObjectives(),
     checkIns: [],
   }));
   const main = useRef(null);
-  const theme = useMemo(() => createWorkspaceTheme(mode), [mode]);
+  const theme = useMemo(() => createWorkspaceTheme(mode, currentUser?.role), [mode, currentUser?.role]);
   const { view, objectiveId, tab } = location;
   const { objectives, checkIns } = workspace;
   const cycle = cycles.find(item => item.id === cycleId);
   const canWrite = cycleIsWritable(cycle);
   const canCheckInThisCycle = cycleIsActive(cycle);
-  const cycleObjectives = objectives.filter(item => item.cycleId === cycleId);
+  const isExecutive = ['Executive', 'Admin'].includes(currentUser?.role);
+  const isManager = ['Manager', 'Team Lead'].includes(currentUser?.role);
+  const teamIds = new Set(people.filter(person => isManager && person.department === currentUser.department).map(person => String(person.id)));
+  const inScope = id => String(id) === String(currentUser?.id) || (isManager && teamIds.has(String(id)));
+  const visibleObjectives = isExecutive ? objectives : objectives
+    .filter(goal => inScope(goal.ownerId) || goal.keyResults.some(result => inScope(result.ownerId)))
+    .map(goal => {
+      if (isManager && goal.department === currentUser.department) return goal;
+      const keyResults = goal.keyResults.filter(result => inScope(result.ownerId));
+      return { ...goal, keyResults, progress: normalizeObjective({ ...goal, keyResults }).progress };
+    });
+  const cycleObjectives = visibleObjectives.filter(item => item.cycleId === cycleId);
+  const quickCheckInObjective = cycleObjectives.find(item => item.id === checkInObjectiveId);
+  const pendingCount = requests.filter(item => item.status === 'Pending' && String(item.reviewerId) === String(currentUser?.id)).length;
   const inGoals = goalViews.includes(view);
   const activePage = inGoals ? 'objectives' : view;
   const activeSection = navigation.find(group => group.pages.some(page => page.id === activePage));
   const activeLabel = activeSection?.pages.find(page => page.id === activePage)?.label;
 
   function navigate(view, objective, tab) {
+    setCheckInObjectiveId(null);
     if (objective?.cycleId && cycles.some(item => item.id === objective.cycleId)) setCycleId(objective.cycleId);
     setLocation({ view, objectiveId: objective?.id, tab });
     if (main.current) main.current.scrollTop = 0;
   }
 
   function changeCycle(nextCycle) {
+    setCheckInObjectiveId(null);
     setCycleId(nextCycle);
     setLocation({ view });
     if (main.current) main.current.scrollTop = 0;
@@ -95,7 +118,18 @@ export default function App() {
   }
 
   function setObjectives(nextObjectives) {
-    setWorkspace(previous => ({ ...previous, objectives: nextObjectives }));
+    const visibleIds = new Set(visibleObjectives.map(item => item.id));
+    setWorkspace(previous => ({ ...previous, objectives: [
+      ...nextObjectives.map(next => {
+        const original = previous.objectives.find(item => item.id === next.id);
+        const projected = visibleObjectives.find(item => item.id === next.id);
+        if (!original || !projected || projected.keyResults.length === original.keyResults.length) return next;
+        const visibleKrIds = new Set(projected.keyResults.map(item => item.id));
+        return normalizeObjective({ ...original, ...next,
+          keyResults: [...next.keyResults, ...original.keyResults.filter(item => !visibleKrIds.has(item.id))] });
+      }),
+      ...previous.objectives.filter(item => !visibleIds.has(item.id)),
+    ] }));
   }
 
   function updatePeople(nextPeople) {
@@ -113,15 +147,92 @@ export default function App() {
     if (!member) return false;
     const role = teamLeads[member.department] === member.id && member.role === 'Employee' ? 'Team Lead' : member.role;
     setCurrentUser({ ...member, role });
-    navigate('overview');
+    navigate(role === 'Employee' ? 'performance' : 'overview');
     return true;
   }
 
   function saveCheckIn({ objective, entry }) {
+    const source = objectives.find(item => item.id === objective.id);
+    const projected = visibleObjectives.find(item => item.id === objective.id);
+    if (source && projected && projected.keyResults.length !== source.keyResults.length) {
+      const visibleIds = new Set(projected.keyResults.map(item => item.id));
+      objective = normalizeObjective({ ...source, ...objective,
+        keyResults: [...objective.keyResults, ...source.keyResults.filter(item => !visibleIds.has(item.id))] });
+    }
+    if (!source || !canCheckIn(source, currentUser)) throw new Error('Objective is no longer available.');
+    const member = people.find(item => String(item.id) === String(currentUser.id));
+    if (!member) throw new Error('Your directory record is unavailable.');
+    if (!member.managerId && !['Executive', 'Admin'].includes(currentUser.role)) throw new Error('Ask an administrator to assign your manager before submitting.');
+    const needsApproval = member?.managerId && !trusted[member.id];
+    if (needsApproval && (entry.changes.length || entry.status !== entry.previousStatus)) {
+      if (requests.some(item => item.status === 'Pending' && item.objectiveId === objective.id && String(item.authorId) === String(currentUser.id))) {
+        throw new Error('A request for this objective is already pending.');
+      }
+      setRequests(previous => [{ id: crypto.randomUUID(), type: 'progress', title: 'Progress update',
+        objectiveId: objective.id, objectiveTitle: objective.title, authorId: currentUser.id, authorName: currentUser.name,
+        reviewerId: member.managerId, status: 'Pending', createdAt: new Date().toISOString(),
+        details: [...entry.changes.map(change => change.title + ': ' + change.previousValue + ' → ' + change.currentValue),
+          ...(entry.previousStatus !== entry.status ? ['Status: ' + entry.previousStatus + ' → ' + entry.status] : [])],
+        before: source, proposed: objective, entry }, ...previous]);
+      setSaveMessage('Submitted for manager approval. Current progress stays unchanged until approved.');
+      return 'pending';
+    }
     setWorkspace(previous => ({
       objectives: previous.objectives.map(item => item.id === objective.id ? objective : item),
       checkIns: [entry, ...previous.checkIns],
     }));
+    setSaveMessage('Check-in saved. Progress updated.');
+    return 'saved';
+  }
+
+  function addKeyResult(objective, result) {
+    const source = objectives.find(item => item.id === objective.id);
+    if (!source || !cycleIsWritable(cycles.find(item => item.id === source.cycleId)) ||
+      (String(source.ownerId) !== String(currentUser.id) && !source.keyResults.some(item => String(item.ownerId) === String(currentUser.id)))) {
+      throw new Error('You cannot add a key result to this objective.');
+    }
+    const member = people.find(item => String(item.id) === String(currentUser.id));
+    if (!member) throw new Error('Your directory record is unavailable.');
+    if (!member.managerId && !['Executive', 'Admin'].includes(currentUser.role)) throw new Error('Ask an administrator to assign your manager before submitting.');
+    if (member?.managerId && !trusted[member.id]) {
+      setRequests(previous => [{ id: crypto.randomUUID(), type: 'add', title: 'New key result',
+        objectiveId: source.id, objectiveTitle: source.title, authorId: currentUser.id, authorName: currentUser.name,
+        reviewerId: member.managerId, status: 'Pending', createdAt: new Date().toISOString(),
+        details: [result.title, 'Target: ' + result.targetValue, 'Weight: 0%'], result }, ...previous]);
+      setSaveMessage('New key result submitted for manager approval.');
+    } else {
+      setWorkspace(previous => ({ ...previous, objectives: previous.objectives.map(item => item.id === source.id
+        ? normalizeObjective({ ...item, keyResults: [...item.keyResults, result] }) : item) }));
+      setSaveMessage('Key result added. Ask a manager to set its weight.');
+    }
+    setCheckInSaved(true);
+  }
+
+  function decideRequest(id, decision, reason) {
+    const request = requests.find(item => item.id === id && item.status === 'Pending');
+    if (!request || String(request.reviewerId) !== String(currentUser.id)) return;
+    const source = objectives.find(item => item.id === request.objectiveId);
+    if (decision === 'Approved') {
+      if (!source || !cycleIsWritable(cycles.find(item => item.id === source.cycleId))) {
+        setSaveMessage('This objective is unavailable or its cycle is closed.'); setCheckInSaved(true); return;
+      }
+      if (request.type === 'progress' && JSON.stringify(source) !== JSON.stringify(request.before)) {
+        setSaveMessage('The objective changed since submission. Reject and ask the employee to submit again.'); setCheckInSaved(true); return;
+      }
+      setWorkspace(previous => ({
+        ...previous,
+        objectives: previous.objectives.map(item => item.id !== source.id ? item : request.type === 'add'
+          ? normalizeObjective({ ...item, keyResults: [...item.keyResults, request.result] }) : request.proposed),
+        checkIns: request.type === 'progress' ? [request.entry, ...previous.checkIns] : previous.checkIns,
+      }));
+    }
+    setRequests(previous => previous.map(item => item.id === id ? { ...item, status: decision, reason: reason.trim() } : item));
+  }
+
+  function openCheckIn(objective) {
+    if (canCheckInThisCycle && objective.cycleId === cycleId && canCheckIn(objective, currentUser)) {
+      setCheckInObjectiveId(objective.id);
+    }
   }
 
   function saveFeedback({ entryId, feedback }) {
@@ -163,7 +274,7 @@ export default function App() {
                           sx={{ justifyContent: { xs: 'center', md: 'flex-start' }, minWidth: 0, minHeight: 42, px: 1.25, gap: 1.15,
                             bgcolor: activePage === id ? 'action.selected' : 'transparent',
                             color: activePage === id ? 'primary.main' : 'text.secondary' }}>
-                          <Icon sx={{ fontSize: 19, flexShrink: 0 }} />
+                          <Badge badgeContent={id === 'approvals' ? pendingCount : 0} color="error"><Icon sx={{ fontSize: 19, flexShrink: 0 }} /></Badge>
                           <Box component="span" sx={{ display: { xs: 'none', md: 'inline' } }}>{label}</Box>
                         </Button>
                       </Tooltip>
@@ -211,9 +322,11 @@ export default function App() {
             </Stack>
             <Box component="main" ref={main} sx={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', overflowX: 'hidden' }}>
               {view === 'overview' && <Overview key={cycleId} objectives={cycleObjectives} checkIns={checkIns} user={currentUser} cycleName={cycle?.name} navigate={navigate}
-                weeklyReminder={weeklyReminder && canCheckInThisCycle} />}
+                weeklyReminder={weeklyReminder && canCheckInThisCycle} onOpenCheckIn={openCheckIn} />}
               {view === 'performance' && <MyPerformance user={currentUser} objectives={cycleObjectives} checkIns={checkIns} cycleName={cycle?.name} navigate={navigate}
-                checkInsEnabled={canCheckInThisCycle} />}
+                onOpenCheckIn={canCheckInThisCycle ? openCheckIn : undefined} onAddKeyResult={canWrite ? addKeyResult : undefined} />}
+              {view === 'approvals' && <Approvals user={currentUser} people={people} requests={requests} trusted={trusted}
+                onTrust={(id, allowed) => setTrusted(previous => ({ ...previous, [id]: allowed }))} onDecision={decideRequest} />}
               {inGoals && (
                 <Page>
                   <PageHeader eyebrow="Workspace" title="Goals" description="Plan cycles, define outcomes, and connect work across teams." />
@@ -228,23 +341,24 @@ export default function App() {
                     {view !== 'cycles' && cycle && !canWrite && <Alert severity="info" variant="outlined" sx={{ mt: 2 }}>
                       {cycle.name} is {cycle.status.toLowerCase()}. Its goals are read-only.
                     </Alert>}
-                    {view === 'objectives' && <OKRWorkspace embedded key={pageKey} currentUser={currentUser} objectives={objectives} cycles={cycles} users={people}
+                    {view === 'objectives' && <OKRWorkspace embedded key={pageKey} currentUser={currentUser} objectives={visibleObjectives} cycles={cycles} users={people}
                       onObjectivesChange={canWrite ? setObjectives : undefined} workspaceCycleId={cycleId} onCycleChange={changeCycle}
-                      initialObjectiveId={objectiveId} onOpenCheckIn={canCheckInThisCycle ? objective => navigate('check-ins', objective) : undefined}
+                      initialObjectiveId={objectiveId} initialStatus={tab || 'all'} onOpenCheckIn={canCheckInThisCycle ? openCheckIn : undefined}
                       onOpenAlignment={objective => navigate('alignment', objective)} />}
-                    {view === 'alignment' && <OKRAlignment embedded key={pageKey} currentUser={currentUser} objectives={objectives} cycles={cycles}
+                    {view === 'alignment' && <OKRAlignment embedded key={pageKey} currentUser={currentUser} objectives={visibleObjectives} cycles={cycles}
                       onObjectivesChange={canWrite ? setObjectives : undefined} workspaceCycleId={cycleId} initialObjectiveId={objectiveId}
                       onOpenObjective={objective => navigate('objectives', objective)} />}
-                    {view === 'delegation' && <Delegation embedded key={pageKey} currentUser={currentUser} objectives={objectives} people={people}
+                    {view === 'delegation' && <Delegation embedded key={pageKey} currentUser={currentUser} objectives={visibleObjectives} people={people}
                       cycleId={cycleId} onObjectivesChange={canWrite ? setObjectives : undefined} onOpenObjective={objective => navigate('objectives', objective)} />}
-                    {view === 'cycles' && <OKRCycles key={cycleId} currentUser={currentUser} cycles={cycles} objectives={objectives}
+                    {view === 'cycles' && <OKRCycles key={cycleId} currentUser={currentUser} cycles={cycles} objectives={visibleObjectives}
                       cycleId={cycleId} onChange={setCycles} onOpen={openCycle} />}
                   </Box>
                 </Page>
               )}
-              {view === 'check-ins' && <OKRCheckIns key={pageKey} currentUser={currentUser} objectives={objectives} cycles={cycles}
+              {view === 'check-ins' && <OKRCheckIns key={pageKey} currentUser={currentUser} objectives={visibleObjectives} cycles={cycles}
                 checkIns={checkIns} onSaveCheckIn={canCheckInThisCycle ? saveCheckIn : undefined} onSaveFeedback={canCheckInThisCycle ? saveFeedback : undefined}
-                workspaceCycleId={cycleId} initialObjectiveId={objectiveId} initialTab={tab ?? (canCheckInThisCycle ? undefined : 'history')}
+                workspaceCycleId={cycleId} initialObjectiveId={tab === 'history' ? undefined : objectiveId}
+                historyObjectiveId={tab === 'history' ? objectiveId : undefined} initialTab={tab ?? (canCheckInThisCycle ? undefined : 'history')}
                 cycleStatus={cycle?.status} />}
               {view === 'users' && <OKRUserManagement currentUser={currentUser} users={people} onUsersChange={updatePeople}
                 teamLeads={teamLeads} onTeamLeadChange={(department, id) => setTeamLeads(previous => ({ ...previous, [department]: id }))}
@@ -255,6 +369,16 @@ export default function App() {
                 onSaveProfile={name => setCurrentUser(previous => ({ ...previous, name }))} />}
             </Box>
           </Box>
+          {canCheckInThisCycle && quickCheckInObjective && canCheckIn(quickCheckInObjective, currentUser) && (
+            <CheckInDialog key={quickCheckInObjective.id} objective={quickCheckInObjective} currentUser={currentUser} week={getWeek()}
+              availableObjectives={cycleObjectives.filter(item => canCheckIn(item, currentUser))}
+              onSelectObjective={setCheckInObjectiveId}
+              onClose={() => setCheckInObjectiveId(null)}
+              onSave={payload => { const result = saveCheckIn(payload); setCheckInSaved(true); return result; }} />
+          )}
+          <Snackbar open={checkInSaved} autoHideDuration={5000} onClose={() => setCheckInSaved(false)}>
+            <Alert severity="info" onClose={() => setCheckInSaved(false)}>{saveMessage}</Alert>
+          </Snackbar>
         </Box>
       )}
     </ThemeProvider>

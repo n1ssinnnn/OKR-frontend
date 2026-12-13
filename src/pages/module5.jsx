@@ -92,7 +92,7 @@ function ResultFields({ result, original, disabled, onChange }) {
   );
 }
 
-function CheckInDialog({ objective, currentUser, week, onSave, onClose }) {
+export function CheckInDialog({ objective, currentUser, week, onSave, onClose, availableObjectives = [], onSelectObjective }) {
   const [original] = useState(objective);
   const [entryId] = useState(() => crypto.randomUUID());
   const [results, setResults] = useState(() => objective.keyResults ?? []);
@@ -101,6 +101,7 @@ function CheckInDialog({ objective, currentUser, week, onSave, onClose }) {
   const [blockers, setBlockers] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [switchTo, setSwitchTo] = useState('');
   const pending = useRef(false);
   const maySetStatus = canEdit(objective, currentUser) || isOwner(objective.ownerId, currentUser);
   const previous = normalizeObjective(original);
@@ -109,6 +110,14 @@ function CheckInDialog({ objective, currentUser, week, onSave, onClose }) {
     status: maySetStatus ? status : objective.status,
     keyResults: results,
   });
+  const dirty = summary.trim() || blockers.trim() || status !== (original.status || 'On Track') ||
+    JSON.stringify(results) !== JSON.stringify(original.keyResults ?? []);
+
+  function chooseObjective(id) {
+    if (id === objective.id) return;
+    if (dirty) setSwitchTo(id);
+    else onSelectObjective(id);
+  }
 
   function updateResult(id, patch) {
     setResults(items => items.map(item => item.id === id ? { ...item, ...patch } : item));
@@ -182,8 +191,8 @@ function CheckInDialog({ objective, currentUser, week, onSave, onClose }) {
     try {
       await onSave({ objective: updated, entry });
       onClose();
-    } catch {
-      setError('The check-in could not be saved. Your draft is still here. Try again.');
+    } catch (problem) {
+      setError(problem.message || 'The check-in could not be saved. Your draft is still here. Try again.');
     } finally {
       pending.current = false;
       setSaving(false);
@@ -191,6 +200,7 @@ function CheckInDialog({ objective, currentUser, week, onSave, onClose }) {
   }
 
   return (
+    <>
     <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : onClose}>
       <Box component="form" onSubmit={submit} sx={{ display: 'flex', flexDirection: 'column', minHeight: 0,
         '& .MuiButton-root': { textTransform: 'none' } }}>
@@ -198,7 +208,12 @@ function CheckInDialog({ objective, currentUser, week, onSave, onClose }) {
         <DialogContent dividers>
           <Stack spacing={2}>
             <Box>
-              <Typography fontWeight={700}>{objective.title}</Typography>
+              {onSelectObjective && availableObjectives.length > 1 ? (
+                <TextField select fullWidth label="Objective" value={objective.id} disabled={saving}
+                  onChange={event => chooseObjective(event.target.value)} sx={{ mb: 1 }}>
+                  {availableObjectives.map(item => <MenuItem key={item.id} value={item.id}>{item.title}</MenuItem>)}
+                </TextField>
+              ) : <Typography fontWeight={700}>{objective.title}</Typography>}
               <Typography variant="body2" color="text.secondary">Week of {week.label}</Typography>
             </Box>
             <Paper variant="outlined" sx={{ p: 1.5 }}>
@@ -238,6 +253,15 @@ function CheckInDialog({ objective, currentUser, week, onSave, onClose }) {
         </DialogActions>
       </Box>
     </Dialog>
+    <Dialog open={Boolean(switchTo)} onClose={() => setSwitchTo('')} aria-labelledby="switch-objective-title">
+      <DialogTitle id="switch-objective-title">Discard this draft?</DialogTitle>
+      <DialogContent><Typography variant="body2">Switching objectives will discard the changes in this check-in.</Typography></DialogContent>
+      <DialogActions>
+        <Button onClick={() => setSwitchTo('')}>Keep editing</Button>
+        <Button color="error" onClick={() => onSelectObjective(switchTo)}>Discard and switch</Button>
+      </DialogActions>
+    </Dialog>
+    </>
   );
 }
 
@@ -344,9 +368,10 @@ function HistoryEntry({ entry, onFeedback }) {
 
 export default function OKRCheckIns({
   currentUser, objectives = [], cycles = [], checkIns = [], onSaveCheckIn, onSaveFeedback,
-  workspaceCycleId, initialObjectiveId, initialTab = 'weekly', cycleStatus,
+  workspaceCycleId, initialObjectiveId, initialTab = 'weekly', cycleStatus, historyObjectiveId,
 }) {
   const [tab, setTab] = useState(initialTab);
+  const [historyFilter, setHistoryFilter] = useState(historyObjectiveId);
   const [search, setSearch] = useState('');
   const [localCycle, setCycle] = useState('all');
   const cycle = workspaceCycleId ?? localCycle;
@@ -361,7 +386,7 @@ export default function OKRCheckIns({
     (item.title + ' ' + (item.ownerName ?? '')).toLowerCase().includes(query));
   const byId = new Map(objectives.map(item => [item.id, item]));
   const visibleEntries = checkIns.filter(entry => canViewCheckIn(entry, byId.get(entry.objectiveId), currentUser));
-  const history = visibleEntries.filter(entry => matchesCycle(entry) &&
+  const history = visibleEntries.filter(entry => (!historyFilter || entry.objectiveId === historyFilter) && matchesCycle(entry) &&
     (entry.objectiveTitle + ' ' + entry.submittedBy.name).toLowerCase().includes(query))
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
   const checkedIn = new Set(visibleEntries
@@ -378,6 +403,7 @@ export default function OKRCheckIns({
         description={isInactive ? 'Review saved progress and feedback.' : checkedInCount + ' of ' + scopedObjectives.length + ' objectives checked in · Week of ' + week.label} />
       <Stack spacing={2}>
         {notice && <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>}
+        {historyFilter && <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => setHistoryFilter(null)}>Show all</Button>}>Showing check-ins for {byId.get(historyFilter)?.title || 'this objective'}.</Alert>}
         {isInactive && <Alert severity="info" variant="outlined">
           {cycleStatus === 'Draft' ? 'Weekly check-ins open when this cycle is activated.' : 'This cycle is read-only. Its check-in history is still available.'}
         </Alert>}
@@ -452,12 +478,13 @@ export default function OKRCheckIns({
 
       {selected && canCheckIn(selected, currentUser) && onSaveCheckIn && (
         <CheckInDialog key={selected.id} objective={selected} currentUser={currentUser} week={week}
+          availableObjectives={scopedObjectives} onSelectObjective={setSelectedId}
           onClose={() => setSelectedId(null)}
           onSave={async payload => {
-            await onSaveCheckIn(payload);
-            setTab('history');
+            const result = await onSaveCheckIn(payload);
+            if (result !== 'pending') setTab('history');
             setSearch('');
-            setNotice('Check-in saved. Objective progress is up to date.');
+            setNotice(result === 'pending' ? 'Submitted for manager approval. Current progress remains unchanged.' : 'Check-in saved. Objective progress is up to date.');
           }} />
       )}
       {feedbackEntry && onSaveFeedback && canReview(feedbackEntry, byId.get(feedbackEntry.objectiveId), currentUser) && (

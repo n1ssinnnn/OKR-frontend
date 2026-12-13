@@ -4,13 +4,24 @@ import {
 } from '@mui/material';
 import Search from '@mui/icons-material/Search';
 
-export function createWorkspaceTheme(mode) {
+export function createWorkspaceTheme(mode, role) {
   const dark = mode === 'dark';
+  const colors = {
+    Executive: { dark: '#E8C77E', light: '#785611', contrast: '#271C06' },
+    Admin: { dark: '#E8C77E', light: '#785611', contrast: '#271C06' },
+    Manager: { dark: '#C4D0DD', light: '#465C70', contrast: '#17212A' },
+    'Team Lead': { dark: '#C4D0DD', light: '#465C70', contrast: '#17212A' },
+    Employee: { dark: '#E0AC86', light: '#8A492C', contrast: '#29160E' },
+  };
+  const accent = colors[role];
   return createTheme({
     palette: {
       mode,
       background: { default: dark ? '#0B1218' : '#F4F7F9', paper: dark ? '#121D26' : '#FFFFFF' },
-      primary: { main: dark ? '#72E4B5' : '#17664D', contrastText: dark ? '#09231A' : '#FFFFFF' },
+      primary: {
+        main: accent ? (dark ? accent.dark : accent.light) : (dark ? '#72E4B5' : '#17664D'),
+        contrastText: dark ? (accent?.contrast ?? '#09231A') : '#FFFFFF',
+      },
       secondary: { main: dark ? '#A9A4FC' : '#6256B6' },
       divider: dark ? '#283943' : '#D8E2E8',
       text: { primary: dark ? '#EEF5F6' : '#18272F', secondary: dark ? '#A9BBC6' : '#526975' },
@@ -67,8 +78,10 @@ export function PageHeader({ eyebrow, title, description, actions, compact = fal
 export function MetricStrip({ items }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' }, gap: { xs: 1, sm: 1.5 }, mb: 2.5 }}>
-      {items.map(({ label, value, color, caption, Icon }) => (
-        <Paper variant="outlined" key={label} sx={{ px: { xs: 1.25, sm: 2 }, py: 1.5, minWidth: 0 }}>
+      {items.map(({ label, value, color, caption, Icon, onClick }) => (
+        <Paper variant="outlined" key={label} component={onClick ? 'button' : 'div'} type={onClick ? 'button' : undefined}
+          onClick={onClick} sx={{ px: { xs: 1.25, sm: 2 }, py: 1.5, minWidth: 0, textAlign: 'left',
+            ...(onClick && { cursor: 'pointer', width: '100%', color: 'inherit', '&:hover': { borderColor: 'primary.main' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }) }}>
           <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75 }}>
             {Icon && <Icon sx={{ color: color || 'primary.main', fontSize: 16 }} />}
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 650 }}>{label}</Typography>

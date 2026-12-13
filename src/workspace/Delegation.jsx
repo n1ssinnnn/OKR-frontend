@@ -186,9 +186,13 @@ export default function Delegation({ currentUser, objectives, people, cycleId = 
   const assignments = all.filter(item => item.cycleId === cycleId && item.assignedBy &&
     [item.title, item.ownerName, item.department, item.assignedBy].join(' ').toLowerCase().includes(query));
   const groups = new Map();
+  const teams = new Map();
   for (const item of assignments) {
     if (!groups.has(item.assignedBy)) groups.set(item.assignedBy, []);
     groups.get(item.assignedBy).push(item);
+    const department = item.department?.trim() || 'Unassigned team';
+    if (!teams.has(department)) teams.set(department, []);
+    teams.get(department).push(item);
   }
 
   async function saveAssignment(objective) {
@@ -218,7 +222,21 @@ export default function Delegation({ currentUser, objectives, people, cycleId = 
               <PanelHeading title={assigner} description={items.length + ' assigned objectives'} />
               <Stack divider={<Divider />}>{items.map(item => <AssignmentRow key={item.id} objective={item} onOpenObjective={onOpenObjective} />)}</Stack>
             </Paper>
-          )) : (
+          )) : view === 'list' && teams.size ? (
+            <>
+              <Typography variant="body2" color="text.secondary">
+                {assignments.length} {assignments.length === 1 ? 'objective' : 'objectives'} · {teams.size} {teams.size === 1 ? 'team' : 'teams'}
+              </Typography>
+              {[...teams.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([team, items]) => (
+                <Paper variant="outlined" key={team} sx={{ overflow: 'hidden' }}>
+                  <PanelHeading title={team} description={items.length + (items.length === 1 ? ' assigned objective' : ' assigned objectives')} />
+                  <Stack divider={<Divider />}>
+                    {items.map(item => <AssignmentRow key={item.id} objective={item} onOpenObjective={onOpenObjective} />)}
+                  </Stack>
+                </Paper>
+              ))}
+            </>
+          ) : (
             <Paper variant="outlined">
               <PanelHeading title="Assigned objectives" description={assignments.length + ' matching objectives'} />
               <Stack divider={<Divider />}>

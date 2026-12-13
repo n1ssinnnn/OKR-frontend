@@ -7,6 +7,7 @@ import {
 import Add from '@mui/icons-material/Add';
 import UploadFile from '@mui/icons-material/UploadFile';
 import { alpha } from '@mui/material/styles';
+import { DEPARTMENTS } from '../workspace/departments.js';
 import { Page, PageHeader, PanelHeading, SearchField } from '../workspace/design.jsx';
 
 export const INITIAL_PEOPLE = [
@@ -200,7 +201,7 @@ export default function OKRUserManagement({ currentUser, users: suppliedUsers, o
   const canManage = ['Executive', 'Admin'].includes(currentUser?.role) && (!suppliedUsers || Boolean(onUsersChange));
   const matching = users.filter(item => [item.name, item.email, item.role, item.department].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
   const emails = except => new Set(users.filter(item => item.id !== except).map(item => item.email.toLowerCase()));
-  const departments = [...new Set(users.map(item => item.department))].sort();
+  const departments = [...new Set([...DEPARTMENTS.map(item => item.name), ...users.map(item => item.department)])].sort();
 
   function managerOptions() {
     const excluded = new Set(person ? [person.id] : []);
@@ -330,7 +331,7 @@ export default function OKRUserManagement({ currentUser, users: suppliedUsers, o
               const leader = members.find(item => item.id === teamLeads[department])
                 ?? (teamLeads[department] == null ? members.find(item => item.role === 'Manager') : undefined);
               return <Paper key={department} variant="outlined">
-                <PanelHeading title={department} description={members.length + (members.length === 1 ? ' person' : ' people')} />
+                <PanelHeading title={department} description={[DEPARTMENTS.find(item => item.name === department)?.code, DEPARTMENTS.find(item => item.name === department)?.shortName, members.length + (members.length === 1 ? ' person' : ' people')].filter(Boolean).join(' · ')} />
                 <Stack spacing={1} sx={{ p: 2 }}>
                   {canManage && onTeamLeadChange ? (
                     <TextField select size="small" label="Team leader" value={leader?.id ?? ''} onChange={event => onTeamLeadChange(department, event.target.value)}>
@@ -365,7 +366,9 @@ export default function OKRUserManagement({ currentUser, users: suppliedUsers, o
                   <TextField select label="Role" {...field('role')}>
                     {roles.map(role => <MenuItem key={role} value={role}>{role}</MenuItem>)}
                   </TextField>
-                  <TextField required label="Department" {...field('department')} />
+                  <TextField select required label="Department" {...field('department')}>
+                    {departments.map(department => <MenuItem key={department} value={department}>{department}</MenuItem>)}
+                  </TextField>
                   <TextField select label="Reports to" {...field('managerId')}>
                     <MenuItem value="">No manager</MenuItem>
                     {managerOptions().map(item => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}

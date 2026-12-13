@@ -9,7 +9,7 @@ import { canCheckIn, canViewCheckIn, getWeek } from '../pages/module5.jsx';
 import { MetricStrip, Page, PageHeader, PanelHeading, StatusBadge, STATUS_COLORS } from './design.jsx';
 import CycleInsights from './CycleInsights.jsx';
 
-export default function Overview({ objectives, checkIns, user, cycleName, navigate, weeklyReminder }) {
+export default function Overview({ objectives, checkIns, user, cycleName, navigate, weeklyReminder, onOpenCheckIn }) {
   const [view, setView] = useState('weekly');
   const week = getWeek();
   const eligible = objectives.filter(item => canCheckIn(item, user));
@@ -17,7 +17,8 @@ export default function Overview({ objectives, checkIns, user, cycleName, naviga
   const visibleCheckIns = checkIns
     .filter(entry => objectiveMap.has(entry.objectiveId) && canViewCheckIn(entry, objectiveMap.get(entry.objectiveId), user))
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
-  const checkedIn = new Set(visibleCheckIns.filter(entry => entry.weekStart === week.date).map(entry => entry.objectiveId));
+  const checkedIn = new Set(visibleCheckIns.filter(entry => entry.weekStart === week.date &&
+    (user.role !== 'Employee' || String(entry.submittedBy.id) === String(user.id))).map(entry => entry.objectiveId));
   const due = eligible.filter(item => !checkedIn.has(item.id) && item.status !== 'Completed');
   const needsAttention = eligible.filter(item => ['At Risk', 'Off Track'].includes(item.status));
   const progress = objectives.length
@@ -61,27 +62,28 @@ export default function Overview({ objectives, checkIns, user, cycleName, naviga
             </Box>
           </Stack>
           <Button variant="contained" sx={{ alignSelf: { xs: 'flex-start', md: 'center' }, flexShrink: 0 }}
-            endIcon={<ArrowForward />} onClick={() => navigate('check-ins', next)}>
+            endIcon={<ArrowForward />} onClick={() => next && onOpenCheckIn ? onOpenCheckIn(next) : navigate('check-ins', next)}>
             {next ? 'Start check-in' : 'Open check-ins'}
           </Button>
         </Stack>
       </Paper>}
 
       <MetricStrip items={[
-        { label: 'Objectives', value: objectives.length, Icon: FlagOutlined, caption: 'In the selected cycle' },
-        { label: 'Average progress', value: `${progress}%`, Icon: ShowChart, caption: 'Across all cycle objectives' },
-        { label: 'Needs attention', value: needsAttention.length, Icon: WarningAmber, color: 'warning.main', caption: 'At risk or off track in your scope' },
-        { label: 'Reviewed this week', value: eligible.filter(item => checkedIn.has(item.id)).length, Icon: EventNote, caption: 'Objectives with a check-in' },
+        { label: 'Objectives', value: objectives.length, Icon: FlagOutlined, caption: 'View objectives →', onClick: () => navigate('objectives') },
+        { label: 'Average progress', value: `${progress}%`, Icon: ShowChart, caption: 'View insights →', onClick: () => setView('insights') },
+        { label: 'Needs attention', value: needsAttention.length, Icon: WarningAmber, color: 'warning.main', caption: 'View goals →', onClick: () => navigate('objectives', null, 'attention') },
+        { label: 'Reviewed this week', value: eligible.filter(item => checkedIn.has(item.id)).length, Icon: EventNote, caption: 'View history →', onClick: () => navigate('check-ins', null, 'history') },
       ]} />
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.45fr) minmax(0, 1fr)' }, gap: 2 }}>
         <Paper variant="outlined">
-          <PanelHeading title="Needs attention" description="Goals you can update that are at risk or off track." />
+          <PanelHeading title="Needs attention" description="Goals you can update that are at risk or off track."
+            action={<Button size="small" endIcon={<ArrowForward />} onClick={() => navigate('objectives', null, 'attention')}>View all</Button>} />
           <Stack divider={<Divider />}>
             {needsAttention.slice(0, 5).map(item => (
               <Stack key={item.id} direction="row" sx={{ px: 2, py: 1.5, alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                 <Box sx={{ flex: '1 1 180px', minWidth: 0 }}>
-                  <Button onClick={() => navigate('objectives', item)} sx={{ p: 0, textAlign: 'left', justifyContent: 'flex-start', color: 'text.primary' }}>{item.title}</Button>
+                  <Button endIcon={<ArrowForward fontSize="small" />} onClick={() => navigate('objectives', item)} sx={{ p: 0, textAlign: 'left', justifyContent: 'flex-start' }}>{item.title}</Button>
                   <Typography component="div" variant="caption" color="text.secondary">{item.ownerName} · {item.progress}% complete</Typography>
                 </Box>
                 <StatusBadge status={item.status} />
@@ -96,7 +98,10 @@ export default function Overview({ objectives, checkIns, user, cycleName, naviga
             {Object.entries(STATUS_COLORS).map(([status, color]) => {
               const count = objectives.filter(item => item.status === status).length;
               return (
-                <Box key={status}>
+                <Box key={status} component="button" type="button" onClick={() => navigate('objectives', null, status)}
+                  aria-label={`View ${status} objectives, ${count}`}
+                  sx={{ p: 0, border: 0, bgcolor: 'transparent', color: 'inherit', textAlign: 'left', width: '100%', cursor: 'pointer',
+                    '&:hover': { opacity: 0.8 }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}>
                   <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.5 }}>
                     <Typography variant="caption" color="text.secondary">{status}</Typography>
                     <Typography variant="caption" fontWeight={700}>{count}</Typography>
@@ -115,7 +120,8 @@ export default function Overview({ objectives, checkIns, user, cycleName, naviga
             {visibleCheckIns.slice(0, 4).map(entry => (
               <Stack key={entry.id} direction={{ xs: 'column', sm: 'row' }} sx={{ px: 2, py: 1.5, gap: 1, justifyContent: 'space-between' }}>
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="body2" fontWeight={650}>{entry.objectiveTitle}</Typography>
+                  <Button size="small" endIcon={<ArrowForward fontSize="small" />} sx={{ p: 0, textAlign: 'left' }}
+                    onClick={() => navigate('check-ins', objectiveMap.get(entry.objectiveId), 'history')}>{entry.objectiveTitle}</Button>
                   <Typography variant="caption" color="text.secondary">{entry.submittedBy.name} · {new Date(entry.submittedAt).toLocaleDateString()}</Typography>
                 </Box>
                 <Typography variant="body2" color="text.secondary">{entry.previousProgress}% → {entry.progress}%</Typography>

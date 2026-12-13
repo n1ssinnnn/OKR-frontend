@@ -1,124 +1,156 @@
-import React from 'react';
-import { Avatar, Box, Button, Chip, Divider, LinearProgress, Paper, Stack, Typography } from '@mui/material';
-import ArrowForward from '@mui/icons-material/ArrowForward';
-import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
+import React, { useState } from 'react';
+import { Alert, Avatar, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, LinearProgress, Paper, Stack, TextField, Typography } from '@mui/material';
 import EventNote from '@mui/icons-material/EventNote';
-import FlagOutlined from '@mui/icons-material/FlagOutlined';
-import ShowChart from '@mui/icons-material/ShowChart';
 import { isOwner, krProgress, krSummary } from '../pages/module3.jsx';
 import { getWeek } from '../pages/module5.jsx';
-import { MetricStrip, Page, PageHeader, PanelHeading, StatusBadge } from './design.jsx';
+import { Page, PageHeader, PanelHeading, StatusBadge } from './design.jsx';
 
-export default function MyPerformance({ user, objectives, checkIns, cycleName, navigate, checkInsEnabled = true }) {
-  const ownedObjectives = objectives.filter(objective => isOwner(objective.ownerId, user));
-  const myResults = objectives.flatMap(objective => (objective.keyResults ?? [])
-    .filter(result => isOwner(result.ownerId ?? objective.ownerId, user))
-    .map(result => ({ objective, result, progress: krProgress(result) })));
-  const workIds = new Set([...ownedObjectives.map(item => item.id), ...myResults.map(item => item.objective.id)]);
-  const work = objectives.filter(objective => workIds.has(objective.id));
-  const personalHistory = checkIns
-    .filter(entry => workIds.has(entry.objectiveId) && isOwner(entry.submittedBy.id, user))
-    .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+function KeyResult({ result }) {
+  const progress = krProgress(result);
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+        <Typography variant="body2" fontWeight={650} sx={{ overflowWrap: 'anywhere' }}>{result.title}</Typography>
+        <Typography variant="body2" color="primary.main" fontWeight={750}>{Math.round(progress)}%</Typography>
+      </Stack>
+      <Typography component="div" variant="caption" color="text.secondary" sx={{ mb: 0.75 }}>{krSummary(result)}</Typography>
+      <LinearProgress variant="determinate" value={progress} aria-label={result.title + ' progress'} sx={{ height: 5, borderRadius: 2 }} />
+    </Box>
+  );
+}
+
+function GoalCard({ item, openCheckIn, openDetails, addResult }) {
+  const { objective, results, ownsObjective, checkedIn } = item;
+  const needsCheckIn = openCheckIn && !checkedIn && objective.status !== 'Completed';
+  return (
+    <Paper component="article" variant="outlined" sx={{ p: { xs: 1.75, sm: 2.25 } }}>
+      <Stack spacing={1.75}>
+        <Box>
+          <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75, mb: 0.75 }}>
+            <StatusBadge status={objective.status} />
+            {ownsObjective && <Typography variant="caption" color="text.secondary">Objective owner</Typography>}
+            {checkedIn && <Typography variant="caption" color="success.main">Checked in this week</Typography>}
+          </Stack>
+          <Typography component="h3" variant="subtitle1" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>{objective.title}</Typography>
+        </Box>
+        {results.length > 0 && (
+          <Stack spacing={1.5} sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5 }}>
+            {results.map(result => <KeyResult key={result.id} result={result} />)}
+          </Stack>
+        )}
+        <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+          {openCheckIn && <Button size="small" startIcon={<EventNote />} variant={needsCheckIn ? 'contained' : 'outlined'}
+            aria-label={`${checkedIn ? 'Add another check-in' : 'Check in'} for ${objective.title}`}
+            onClick={() => openCheckIn(objective)}>{checkedIn ? 'Add another check-in' : 'Check in'}</Button>}
+          <Button size="small" aria-label={`View details for ${objective.title}`} onClick={() => openDetails(objective)}>View details</Button>
+          {addResult && <Button size="small" onClick={() => addResult(objective)}>Add key result</Button>}
+        </Stack>
+      </Stack>
+    </Paper>
+  );
+}
+
+export default function MyPerformance({ user, objectives, checkIns, cycleName, navigate, onOpenCheckIn, onAddKeyResult }) {
+  const [adding, setAdding] = useState(null);
+  const [title, setTitle] = useState('');
+  const [target, setTarget] = useState('');
+  const [error, setError] = useState('');
   const week = getWeek();
-  const checkedIn = new Set(checkIns.filter(entry => entry.weekStart === week.date && workIds.has(entry.objectiveId)).map(entry => entry.objectiveId));
-  const due = checkInsEnabled && work.find(objective => !checkedIn.has(objective.id) && objective.status !== 'Completed');
-  const complete = myResults.filter(item => item.progress === 100).length;
-  const average = myResults.length ? Math.round(myResults.reduce((total, item) => total + item.progress, 0) / myResults.length) : null;
-  const latestFeedback = personalHistory.flatMap(entry => (entry.feedback ?? []).map(feedback => ({ ...feedback, entry })))
+  const submitted = checkIns.filter(entry => isOwner(entry.submittedBy.id, user));
+  const checkedInIds = new Set(submitted.filter(entry => entry.weekStart === week.date).map(entry => entry.objectiveId));
+  const work = objectives.map(objective => ({
+    objective,
+    ownsObjective: isOwner(objective.ownerId, user),
+    results: (objective.keyResults ?? []).filter(result => isOwner(result.ownerId ?? objective.ownerId, user)),
+    checkedIn: checkedInIds.has(objective.id),
+  })).filter(item => item.ownsObjective || item.results.length > 0);
+  const workIds = new Set(work.map(item => item.objective.id));
+  const history = submitted.filter(entry => workIds.has(entry.objectiveId))
+    .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  const results = work.flatMap(item => item.results);
+  const average = results.length ? Math.round(results.reduce((sum, result) => sum + krProgress(result), 0) / results.length) : null;
+  const due = work.filter(item => !item.checkedIn && item.objective.status !== 'Completed').length;
+  const latestFeedback = history.flatMap(entry => (entry.feedback ?? []).map(feedback => ({ ...feedback, entry })))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 
   return (
-    <Page>
+    <Page sx={{ maxWidth: 960 }}>
       <PageHeader eyebrow={cycleName || 'Personal workspace'} title="My performance"
-        description="Review your goals, key results, and recent progress in this cycle."
-        actions={<Button variant="outlined" onClick={() => navigate('settings')}>Edit profile</Button>} />
-      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, mb: 2.5, bgcolor: 'background.paper' }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
-          <Stack direction="row" sx={{ gap: 1.5, alignItems: 'center', minWidth: 0 }}>
-            <Avatar sx={{ width: 56, height: 56, flexShrink: 0, bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 750 }}>
-              {user.name?.charAt(0) || 'U'}
-            </Avatar>
+        actions={<Button size="small" variant="outlined" onClick={() => navigate('settings')}>Edit profile</Button>} />
+      <Stack spacing={3}>
+        <Paper variant="outlined" sx={{ p: { xs: 1.75, sm: 2.25 } }}>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}>
+            <Avatar sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 750 }}>{user.name?.charAt(0) || 'U'}</Avatar>
             <Box sx={{ minWidth: 0 }}>
-              <Typography component="h2" variant="h6" sx={{ fontWeight: 750, overflowWrap: 'anywhere' }}>{user.name}</Typography>
-              <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center', mt: 0.5 }}>
-                <Chip size="small" variant="outlined" color="primary" label={user.role} />
-                <Typography variant="body2" color="text.secondary">{user.department}</Typography>
-              </Stack>
+              <Typography variant="subtitle1" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>{user.name}</Typography>
+              <Typography variant="body2" color="text.secondary">{user.role} · {user.department}</Typography>
             </Box>
           </Stack>
-          {due && <Button variant="contained" startIcon={<EventNote />} sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
-            onClick={() => navigate('check-ins', due)}>Start my check-in</Button>}
+        </Paper>
+
+        <Stack component="section" spacing={1.25} aria-labelledby="my-work-heading">
+          <Box>
+            <Typography id="my-work-heading" component="h2" variant="h6" fontWeight={750}>My work</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {results.length} key {results.length === 1 ? 'result' : 'results'}
+              {average !== null && ` · ${average}% average progress`}
+              {onOpenCheckIn && work.length > 0 && (due ? ` · ${due} check-in${due === 1 ? '' : 's'} due this week` : ' · Caught up this week')}
+            </Typography>
+          </Box>
+          {work.map(item => <GoalCard key={item.objective.id} item={item} openCheckIn={onOpenCheckIn}
+            openDetails={objective => navigate('objectives', objective)} addResult={onAddKeyResult ? objective => { setTitle(''); setTarget(''); setError(''); setAdding(objective); } : undefined} />)}
+          {!work.length && <Paper variant="outlined" sx={{ p: 2 }}>
+            <Typography variant="body2" color="text.secondary">You have no assigned objectives or key results in this cycle.</Typography>
+          </Paper>}
         </Stack>
-      </Paper>
-      <MetricStrip items={[
-        { label: 'Objectives I own', value: ownedObjectives.length, Icon: FlagOutlined },
-        { label: 'My key results', value: myResults.length, Icon: ShowChart },
-        { label: 'Key results completed', value: complete, Icon: CheckCircleOutlined },
-        { label: 'Average KR progress', value: average === null ? '—' : average + '%', Icon: ShowChart },
-      ]} />
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.45fr) minmax(0, 1fr)' },
-        gap: 2, alignItems: 'start' }}>
-        <Paper variant="outlined">
-          <PanelHeading title="My key results" description="Your current values, targets, and progress." />
-          <Stack divider={<Divider />}>
-            {myResults.map(({ objective, result, progress }) => (
-              <Box key={objective.id + ':' + result.id} sx={{ px: 2, py: 1.75 }}>
-                <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1, mb: 0.75 }}>
-                  <Box sx={{ minWidth: 0 }}>
-              <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{result.title}</Typography>
-                    <Button size="small" onClick={() => navigate('objectives', objective)}
-                      sx={{ p: 0, textAlign: 'left', justifyContent: 'flex-start', lineHeight: 1.35 }}>{objective.title}</Button>
-                  </Box>
-                  <Typography variant="body2" color="primary.main" fontWeight={750}>{Math.round(progress)}%</Typography>
-                </Stack>
-                <LinearProgress variant="determinate" value={progress} aria-label={result.title + ' progress'} sx={{ height: 5, borderRadius: 2 }} />
-                <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>{krSummary(result)}</Typography>
-              </Box>
-            ))}
-            {!myResults.length && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>You have no assigned key results in this cycle.</Typography>}
-          </Stack>
-        </Paper>
-        <Paper variant="outlined">
-          <PanelHeading title="My objectives" description="Goals you own in this cycle." />
-          <Stack divider={<Divider />}>
-            {ownedObjectives.map(objective => (
-              <Stack key={objective.id} sx={{ px: 2, py: 1.5, gap: 1 }}>
-                <Button size="small" endIcon={<ArrowForward fontSize="small" />} onClick={() => navigate('objectives', objective)}
-                  sx={{ p: 0, alignSelf: 'flex-start', textAlign: 'left', justifyContent: 'flex-start' }}>{objective.title}</Button>
-                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                  <StatusBadge status={objective.status} />
-                  <Typography variant="caption" color="text.secondary">{objective.progress}% complete</Typography>
-                </Stack>
-              </Stack>
-            ))}
-            {!ownedObjectives.length && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>You do not own an objective in this cycle.</Typography>}
-          </Stack>
-        </Paper>
-        {latestFeedback && <Paper variant="outlined" sx={{ gridColumn: '1 / -1' }}>
+
+        {latestFeedback && <Paper variant="outlined">
           <PanelHeading title="Latest feedback" description={latestFeedback.entry.objectiveTitle} />
           <Box sx={{ p: 2 }}>
             <Typography variant="body2" fontWeight={700}>{latestFeedback.author.name} · {new Date(latestFeedback.createdAt).toLocaleDateString()}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{latestFeedback.message}</Typography>
           </Box>
         </Paper>}
-        <Paper variant="outlined" sx={{ gridColumn: '1 / -1' }}>
-          <PanelHeading title="My recent check-ins" description="Progress and blockers from updates you submitted." />
+
+        <Paper variant="outlined">
+          <PanelHeading title="My recent check-ins" />
           <Stack divider={<Divider />}>
-            {personalHistory.slice(0, 5).map(entry => (
+            {history.slice(0, 5).map(entry => (
               <Stack key={entry.id} direction={{ xs: 'column', sm: 'row' }} sx={{ px: 2, py: 1.5, gap: 1, justifyContent: 'space-between' }}>
-                <Box sx={{ minWidth: 0 }}>
+                <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   <Typography variant="body2" fontWeight={650}>{entry.objectiveTitle}</Typography>
                   <Typography variant="caption" color="text.secondary">{new Date(entry.submittedAt).toLocaleDateString()}</Typography>
-                  {entry.summary && <Typography variant="body2" sx={{ mt: 0.75, overflowWrap: 'anywhere' }}>{entry.summary}</Typography>}
+                  {entry.summary && <Typography variant="body2" sx={{ mt: 0.75 }}>{entry.summary}</Typography>}
                   {entry.blockers && <Typography variant="caption" component="div" color="warning.main" sx={{ mt: 0.5 }}>Blocker · {entry.blockers}</Typography>}
                 </Box>
-                <Typography variant="body2" color="text.secondary">{entry.previousProgress}% → {entry.progress}%</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>{entry.previousProgress}% → {entry.progress}%</Typography>
               </Stack>
             ))}
-            {!personalHistory.length && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>Your check-ins will appear here after you submit an update.</Typography>}
+            {!history.length && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>Your check-ins will appear here after you submit an update.</Typography>}
           </Stack>
         </Paper>
-      </Box>
+      </Stack>
+      {adding && <Dialog open fullWidth maxWidth="sm" onClose={() => setAdding(null)}>
+        <Box component="form" onSubmit={event => {
+          event.preventDefault();
+          if (!title.trim() || target === '' || !Number.isFinite(Number(target)) || Number(target) <= 0) { setError('Enter a title and a target greater than zero.'); return; }
+          try {
+            onAddKeyResult(adding, { id: crypto.randomUUID(), title: title.trim(), ownerId: user.id, metricType: 'NUMERIC',
+              startValue: 0, currentValue: 0, targetValue: Number(target), weight: 0, milestones: [] });
+            setAdding(null);
+          } catch (problem) { setError(problem.message); }
+        }}>
+          <DialogTitle>Add key result</DialogTitle>
+          <DialogContent dividers><Stack spacing={2}>
+            <Typography variant="body2" color="text.secondary">{adding.title}</Typography>
+            <TextField required label="Key result title" value={title} onChange={event => setTitle(event.target.value)} />
+            <TextField required type="number" label="Target" value={target} onChange={event => setTarget(event.target.value)} slotProps={{ htmlInput: { min: 0.01, step: 'any' } }} />
+            <Alert severity="info">New results start at 0% weight. A manager can adjust weights in the objective.</Alert>
+            {error && <Alert severity="error">{error}</Alert>}
+          </Stack></DialogContent>
+          <DialogActions><Button onClick={() => setAdding(null)}>Cancel</Button><Button type="submit" variant="contained">Submit key result</Button></DialogActions>
+        </Box>
+      </Dialog>}
     </Page>
   );
 }

@@ -118,13 +118,13 @@ function blankKR(ownerId) {
  */
 export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objectives: suppliedObjectives,
   cycles = OKR_CYCLES, users = USERS, onObjectivesChange, workspaceCycleId, onCycleChange,
-  initialObjectiveId, onOpenCheckIn, onOpenAlignment, embedded = false }) {
+  initialObjectiveId, initialStatus = 'all', onOpenCheckIn, onOpenAlignment, embedded = false }) {
   const [demoObjectives, setDemoObjectives] = useState(INITIAL_OBJECTIVES);
   const [query, setQuery] = useState('');
   const [localCycleId, setLocalCycleId] = useState(cycles[0]?.id || '');
   const cycleId = workspaceCycleId ?? localCycleId;
   const setCycleId = onCycleChange ?? setLocalCycleId;
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(initialStatus);
   const [expandedIds, setExpandedIds] = useState(new Set());
   const [selectedId, setSelectedId] = useState(initialObjectiveId ?? null);
   const [detailTab, setDetailTab] = useState('results');
@@ -143,7 +143,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
   const selected = objectives.find(o => o.id === selectedId);
   const sourceToDelete = objectives.find(o => o.id === deleteId);
   const cycleObjectives = objectives.filter(o => o.cycleId === cycleId);
-  const filtered = cycleObjectives.filter(o => (status === 'all' || o.status === status) &&
+  const filtered = cycleObjectives.filter(o => (status === 'all' || (status === 'attention' ? ['At Risk', 'Off Track'].includes(o.status) : o.status === status)) &&
     `${o.title} ${o.ownerName} ${o.department}`.toLowerCase().includes(query.trim().toLowerCase()));
   const departments = [...new Set(users.map(u => u.department))].filter(Boolean).sort();
   const isAdmin = ['Admin', 'Executive'].includes(currentUser?.role);
@@ -289,13 +289,13 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
               {cycles.length === 0 && <MenuItem value="">No cycles</MenuItem>}{cycles.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
             </TextField>}
             <TextField select size="small" label="Status" value={status} onChange={e => setStatus(e.target.value)} sx={{ minWidth: 150 }}>
-              <MenuItem value="all">All statuses</MenuItem>{[...STATUSES, 'Completed'].map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+              <MenuItem value="all">All statuses</MenuItem><MenuItem value="attention">Needs attention</MenuItem>{[...STATUSES, 'Completed'].map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
             </TextField>
           </Stack>
 
           <Paper variant="outlined" sx={{ borderRadius: '12px', overflow: 'hidden' }}>
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2.5, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>All objectives <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400, ml: 0.75 }}>({filtered.length})</Box></Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{['Executive', 'Admin'].includes(currentUser?.role) ? 'Organization objectives' : ['Manager', 'Team Lead'].includes(currentUser?.role) ? 'My team’s objectives' : 'My objectives'} <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400, ml: 0.75 }}>({filtered.length})</Box></Typography>
               <Typography variant="caption" color="text.secondary">{cycles.find(c => c.id === cycleId)?.name || 'No cycle selected'}</Typography>
             </Stack>
             <Stack divider={<Divider />}>
@@ -364,7 +364,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
               selected.keyResults.some(kr => isOwner(kr.ownerId, currentUser))) && (
               <Button disabled={saving} variant="contained" startIcon={<EventNote />} onClick={() => onOpenCheckIn(selected)}>Weekly check-in</Button>
             )}
-            {writable && selected.keyResults.some(kr => canUpdateKR(selected, kr, currentUser)) && <Button disabled={saving} variant="outlined" onClick={() => { setError(''); setProgressForm(clone(selected)); }}>Update progress</Button>}
+            {!onOpenCheckIn && writable && selected.keyResults.some(kr => canUpdateKR(selected, kr, currentUser)) && !suppliedObjectives && <Button disabled={saving} variant="outlined" onClick={() => { setError(''); setProgressForm(clone(selected)); }}>Update progress</Button>}
             {onOpenAlignment && <Button disabled={saving} startIcon={<AccountTree />} onClick={() => onOpenAlignment(selected)}>View alignment</Button>}
             {writable && canEdit(selected, currentUser) && <><Button disabled={saving} startIcon={<EditOutlined />} variant="outlined" onClick={() => openForm(selected)}>Edit</Button><Button disabled={saving} color="error" startIcon={<DeleteOutline />} onClick={() => { setError(''); setDeleteId(selected.id); }}>Delete</Button></>}
           </Stack>
