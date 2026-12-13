@@ -6,8 +6,9 @@ import FlagOutlined from '@mui/icons-material/FlagOutlined';
 import ShowChart from '@mui/icons-material/ShowChart';
 import WarningAmber from '@mui/icons-material/WarningAmber';
 import { canCheckIn, canViewCheckIn, getWeek } from '../pages/module5.jsx';
-import { MetricStrip, Page, PageHeader, PanelHeading, StatusBadge, STATUS_COLORS } from './design.jsx';
+import { healthStatus, MetricStrip, Page, PageHeader, PanelHeading, StatusBadge, STATUS_COLORS } from './design.jsx';
 import CycleInsights from './CycleInsights.jsx';
+import { alpha } from '@mui/material/styles';
 
 export default function Overview({ objectives, checkIns, user, cycleName, navigate, weeklyReminder, onOpenCheckIn }) {
   const [view, setView] = useState('weekly');
@@ -20,7 +21,7 @@ export default function Overview({ objectives, checkIns, user, cycleName, naviga
   const checkedIn = new Set(visibleCheckIns.filter(entry => entry.weekStart === week.date &&
     (user.role !== 'Employee' || String(entry.submittedBy.id) === String(user.id))).map(entry => entry.objectiveId));
   const due = eligible.filter(item => !checkedIn.has(item.id) && item.status !== 'Completed');
-  const needsAttention = eligible.filter(item => ['At Risk', 'Off Track'].includes(item.status));
+  const needsAttention = eligible.filter(item => ['At Risk', 'Off Track'].includes(healthStatus(item.status, item.dueDate, item.progress)));
   const progress = objectives.length
     ? Math.round(objectives.reduce((total, item) => total + (Number(item.progress) || 0), 0) / objectives.length)
     : 0;
@@ -43,8 +44,8 @@ export default function Overview({ objectives, checkIns, user, cycleName, naviga
       {weeklyReminder && <Paper variant="outlined" sx={theme => ({
         mb: 2.5, px: { xs: 2, sm: 3 }, py: 2.5,
         background: theme.palette.mode === 'dark'
-          ? 'linear-gradient(110deg, #15342D 0%, #152731 70%, #121D26 100%)'
-          : 'linear-gradient(110deg, #E1F5EC 0%, #EFF8F5 70%, #FFFFFF 100%)',
+          ? `linear-gradient(110deg, ${alpha(theme.palette.primary.main, .38)} 0%, ${alpha(theme.palette.primary.main, .13)} 38%, #19191B 78%)`
+          : `linear-gradient(110deg, ${alpha(theme.palette.primary.main, .10)} 0%, #FFFFFF 100%)`,
       })}>
         <Stack direction={{ xs: 'column', md: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { md: 'center' }, gap: 2 }}>
           <Stack direction="row" sx={{ gap: 1.75, alignItems: 'flex-start' }}>
@@ -52,11 +53,11 @@ export default function Overview({ objectives, checkIns, user, cycleName, naviga
               <EventNote />
             </Box>
             <Box>
-              <Typography variant="overline" sx={{ color: 'primary.main', fontWeight: 700, letterSpacing: '.09em' }}>Weekly review · {week.label}</Typography>
-              <Typography component="h2" sx={{ fontSize: 22, fontWeight: 700, letterSpacing: '-.03em' }}>
+              <Typography variant="overline" sx={{ color: 'primary.main', fontWeight: 600, letterSpacing: '.12em', fontSize: 10 }}>Weekly review · {week.label}</Typography>
+              <Typography component="h2" sx={{ fontFamily: '"DM Serif Text", Georgia, serif', fontSize: 24, fontWeight: 400, letterSpacing: '-.015em', lineHeight: 1.3 }}>
                 {due.length ? `${due.length} check-in${due.length === 1 ? '' : 's'} to complete` : 'You’re caught up for this week'}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, lineHeight: 1.6 }}>
                 {next ? `Next up: ${next.title}` : 'Review your latest updates in the check-in history.'}
               </Typography>
             </Box>
@@ -84,9 +85,9 @@ export default function Overview({ objectives, checkIns, user, cycleName, naviga
               <Stack key={item.id} direction="row" sx={{ px: 2, py: 1.5, alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                 <Box sx={{ flex: '1 1 180px', minWidth: 0 }}>
                   <Button endIcon={<ArrowForward fontSize="small" />} onClick={() => navigate('objectives', item)} sx={{ p: 0, textAlign: 'left', justifyContent: 'flex-start' }}>{item.title}</Button>
-                  <Typography component="div" variant="caption" color="text.secondary">{item.ownerName} · {item.progress}% complete</Typography>
+                  <Typography component="div" variant="caption" color="text.secondary">Owner: {item.ownerName} · Progress: {item.progress}%</Typography>
                 </Box>
-                <StatusBadge status={item.status} />
+                <StatusBadge status={item.status} dueDate={item.dueDate} progress={item.progress} />
               </Stack>
             ))}
             {!needsAttention.length && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>No goals in your scope need attention this cycle.</Typography>}

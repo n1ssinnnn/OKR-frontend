@@ -16,6 +16,7 @@ import Settings from '@mui/icons-material/Settings';
 import OKRUserManagement, { INITIAL_PEOPLE } from './pages/module1.jsx';
 import OKRCycles from './pages/module2.jsx';
 import Delegation, { withDemoDelegation } from './workspace/Delegation.jsx';
+import ObjectiveTimeline from './workspace/ObjectiveTimeline.jsx';
 import OKRWorkspace, { INITIAL_OBJECTIVES, OKR_CYCLES, normalizeObjective } from './pages/module3.jsx';
 import OKRAlignment from './pages/module4.jsx';
 import OKRCheckIns, { canCheckIn, CheckInDialog, getWeek } from './pages/module5.jsx';
@@ -24,20 +25,49 @@ import LoginScreen from './pages/login.jsx';
 import Overview from './workspace/Overview.jsx';
 import MyPerformance from './workspace/MyPerformance.jsx';
 import Approvals from './workspace/Approvals.jsx';
-import { createWorkspaceTheme, Page, PageHeader } from './workspace/design.jsx';
-import { cycleIsActive, cycleIsWritable } from './workspace/cycles.js';
+import { createWorkspaceTheme, healthStatus, Page, PageHeader } from './workspace/design.jsx';
+import { cycleForDueDate, cycleIsActive, cycleIsWritable } from './workspace/cycles.js';
+import companyLogo from './assets/company-logo.png';
 
-const goalViews = ['objectives', 'alignment', 'delegation', 'cycles'];
+const goalViews = ['objectives', 'timeline', 'alignment', 'delegation', 'cycles'];
 // The older goal prototype and the directory used different sample IDs.
 const directoryIds = { 1: 1, 2: 2, 3: 4, 4: 6, 5: 3, 6: 5 };
 
 function demoObjectives() {
   return withDemoDelegation(INITIAL_OBJECTIVES).map(objective => ({
     ...objective,
+    cycleId: cycleForDueDate(OKR_CYCLES, objective.dueDate)?.id || 'q2-2026',
+    dueDate: OKR_CYCLES.find(cycle => cycle.id === (cycleForDueDate(OKR_CYCLES, objective.dueDate)?.id || 'q2-2026'))?.endDate || objective.dueDate,
     ownerId: directoryIds[objective.ownerId],
     ownerName: INITIAL_PEOPLE.find(person => person.id === directoryIds[objective.ownerId])?.name ?? objective.ownerName,
+    status: healthStatus(objective.status, OKR_CYCLES.find(cycle => cycle.id === (cycleForDueDate(OKR_CYCLES, objective.dueDate)?.id || 'q2-2026'))?.endDate || objective.dueDate, objective.progress),
     keyResults: objective.keyResults.map(result => ({ ...result, ownerId: directoryIds[result.ownerId] })),
   }));
+}
+
+function demoRequests() {
+  const goals = demoObjectives();
+  const now = new Date();
+  const week = getWeek();
+  return [
+    { goal: goals.find(item => item.id === 'o4'), value: 9, authorId: 4, reviewerId: 2,
+      authorName: 'LMS Developer', summary: 'Completed one more accessible interface component.' },
+    { goal: goals.find(item => item.id === 'o1'), value: 120, authorId: 2, reviewerId: 1,
+      authorName: 'Lead Engineer', summary: 'Reduced API latency after infrastructure improvements.' },
+  ].map(({ goal, value, authorId, reviewerId, authorName, summary }) => {
+    const result = goal.keyResults[0];
+    const proposed = normalizeObjective({ ...goal, keyResults: [{ ...result, currentValue: value }, ...goal.keyResults.slice(1)] });
+    const changes = [{ id: result.id, title: result.title, previousValue: String(result.currentValue), currentValue: String(value) }];
+    const entry = { id: crypto.randomUUID(), objectiveId: goal.id, objectiveTitle: goal.title,
+      department: goal.department, level: goal.level, cycleId: goal.cycleId, weekStart: week.date,
+      submittedAt: now.toISOString(), submittedBy: { id: authorId, name: authorName },
+      previousProgress: goal.progress, previousStatus: goal.status, progress: proposed.progress,
+      status: proposed.status, summary, blockers: '', changes, feedback: [] };
+    return { id: crypto.randomUUID(), type: 'progress', title: 'Progress update', objectiveId: goal.id,
+      objectiveTitle: goal.title, authorId, authorName, reviewerId, status: 'Pending',
+      createdAt: now.toISOString(), details: [result.title + ': ' + result.currentValue + ' → ' + value, summary],
+      before: goal, proposed, entry, isSample: true };
+  });
 }
 
 const navigation = [
@@ -60,13 +90,13 @@ export default function App() {
   const [checkInObjectiveId, setCheckInObjectiveId] = useState(null);
   const [checkInSaved, setCheckInSaved] = useState(false);
   const [cycles, setCycles] = useState(OKR_CYCLES);
-  const [cycleId, setCycleId] = useState(OKR_CYCLES[0]?.id ?? '');
+  const [cycleId, setCycleId] = useState('q4-2026');
   const [mode, setMode] = useState('dark');
   const [weeklyReminder, setWeeklyReminder] = useState(true);
   const [people, setPeople] = useState(INITIAL_PEOPLE);
   const [teamLeads, setTeamLeads] = useState({});
   const [trusted, setTrusted] = useState({});
-  const [requests, setRequests] = useState([]);
+  const [requests, setRequests] = useState(demoRequests);
   const [saveMessage, setSaveMessage] = useState('');
   const [workspace, setWorkspace] = useState(() => ({
     objectives: demoObjectives(),
@@ -255,12 +285,15 @@ export default function App() {
             bgcolor: 'background.paper', borderRight: 1, borderColor: 'divider', px: { xs: 0.75, md: 1.5 }, overflowY: 'auto' }}>
             <Button aria-label="Open overview" onClick={() => navigate('overview')} color="inherit"
               sx={{ justifyContent: { xs: 'center', md: 'flex-start' }, gap: 1.25, py: 2, px: 0.75, minWidth: 0, mb: 1.25 }}>
-              <Box sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', borderRadius: 1, display: 'grid',
-                placeItems: 'center', fontWeight: 800, width: 33, height: 33, flexShrink: 0, letterSpacing: '-.06em' }}>O</Box>
-              <Box sx={{ display: { xs: 'none', md: 'block' }, textAlign: 'left' }}>
-                <Typography variant="body2" fontWeight={750} lineHeight={1.2}>OKR Intelligent</Typography>
-                <Typography variant="caption" color="text.secondary">Performance workspace</Typography>
-              </Box>
+              <Box component="img" src={companyLogo} alt="CyberDefence" sx={{ width: 40, height: 30, objectFit: 'cover',
+                mixBlendMode: mode === 'dark' ? 'screen' : 'multiply',
+                filter: mode === 'dark' ? 'contrast(2)' : 'invert(1) hue-rotate(180deg) contrast(2)',
+                flexShrink: 0 }} />
+              <Typography noWrap sx={{ display: { xs: 'none', md: 'block' }, minWidth: 0, color: 'text.primary',
+                fontFamily: '"Barlow Condensed", "Arial Narrow", sans-serif', fontSize: 20,
+                fontWeight: 700, letterSpacing: '.035em', lineHeight: 1 }}>
+                CyberDefence
+              </Typography>
             </Button>
             <Box component="nav" aria-label="Main navigation" sx={{ flex: 1 }}>
               {navigation.map(group => (
@@ -273,7 +306,9 @@ export default function App() {
                         <Button aria-label={label} aria-current={activePage === id ? 'page' : undefined} onClick={() => navigate(id)}
                           sx={{ justifyContent: { xs: 'center', md: 'flex-start' }, minWidth: 0, minHeight: 42, px: 1.25, gap: 1.15,
                             bgcolor: activePage === id ? 'action.selected' : 'transparent',
-                            color: activePage === id ? 'primary.main' : 'text.secondary' }}>
+                            color: activePage === id ? 'primary.main' : 'text.secondary',
+                            '@media (hover: hover)': { '&:hover': { transform: 'translateX(3px)', color: 'primary.main' } },
+                            '@media (prefers-reduced-motion: reduce)': { '&:hover': { transform: 'none' } } }}>
                           <Badge badgeContent={id === 'approvals' ? pendingCount : 0} color="error"><Icon sx={{ fontSize: 19, flexShrink: 0 }} /></Badge>
                           <Box component="span" sx={{ display: { xs: 'none', md: 'inline' } }}>{label}</Box>
                         </Button>
@@ -284,13 +319,18 @@ export default function App() {
               ))}
             </Box>
             <Stack direction="row" sx={{ alignItems: 'center', gap: 1, minHeight: 62, borderTop: 1, borderColor: 'divider' }}>
-              <Avatar sx={{ width: 30, height: 30, bgcolor: 'action.selected', color: 'primary.main', display: { xs: 'none', md: 'flex' } }}>
-                {currentUser.name?.charAt(0) || 'U'}
-              </Avatar>
-              <Box sx={{ display: { xs: 'none', md: 'block' }, flex: 1, minWidth: 0 }}>
-                <Typography noWrap variant="body2" fontWeight={650}>{currentUser.name}</Typography>
-                <Typography noWrap variant="caption" color="text.secondary" component="div">{currentUser.role}</Typography>
-              </Box>
+              <Tooltip title="Profile settings" placement="right">
+                <Button aria-label="Open profile settings" onClick={() => navigate('settings')} color="inherit"
+                  sx={{ display: { xs: 'none', md: 'flex' }, flex: 1, minWidth: 0, justifyContent: 'flex-start', gap: 1, px: 0.5, textAlign: 'left' }}>
+                  <Avatar src={currentUser.avatarUrl || undefined} sx={{ width: 30, height: 30, bgcolor: 'action.selected', color: 'primary.main', fontSize: 14 }}>
+                    {currentUser.name?.charAt(0) || 'U'}
+                  </Avatar>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography noWrap variant="body2" fontWeight={650}>{currentUser.name}</Typography>
+                    <Typography noWrap variant="caption" color="text.secondary" component="div">{currentUser.role}</Typography>
+                  </Box>
+                </Button>
+              </Tooltip>
               <Tooltip title="Sign out">
                 <IconButton aria-label="Sign out" onClick={() => { setCurrentUser(null); navigate('overview'); }}
                   sx={{ mx: { xs: 'auto', md: 0 } }}><Logout fontSize="small" /></IconButton>
@@ -333,6 +373,7 @@ export default function App() {
                   <Tabs value={view} onChange={(_, next) => navigate(next)} aria-label="Goals views"
                     variant="scrollable" sx={{ borderBottom: 1, borderColor: 'divider' }}>
                     <Tab label="Objectives" value="objectives" id="objectives-tab" aria-controls="goals-panel" />
+                    <Tab label="Timeline" value="timeline" id="timeline-tab" aria-controls="goals-panel" />
                     <Tab label="Alignment" value="alignment" id="alignment-tab" aria-controls="goals-panel" />
                     <Tab label="Delegation" value="delegation" id="delegation-tab" aria-controls="goals-panel" />
                     <Tab label="Cycles" value="cycles" id="cycles-tab" aria-controls="goals-panel" />
@@ -345,11 +386,12 @@ export default function App() {
                       onObjectivesChange={canWrite ? setObjectives : undefined} workspaceCycleId={cycleId} onCycleChange={changeCycle}
                       initialObjectiveId={objectiveId} initialStatus={tab || 'all'} onOpenCheckIn={canCheckInThisCycle ? openCheckIn : undefined}
                       onOpenAlignment={objective => navigate('alignment', objective)} />}
+                    {view === 'timeline' && <ObjectiveTimeline objectives={visibleObjectives} cycles={cycles} onOpenObjective={objective => navigate('objectives', objective)} />}
                     {view === 'alignment' && <OKRAlignment embedded key={pageKey} currentUser={currentUser} objectives={visibleObjectives} cycles={cycles}
                       onObjectivesChange={canWrite ? setObjectives : undefined} workspaceCycleId={cycleId} initialObjectiveId={objectiveId}
                       onOpenObjective={objective => navigate('objectives', objective)} />}
                     {view === 'delegation' && <Delegation embedded key={pageKey} currentUser={currentUser} objectives={visibleObjectives} people={people}
-                      cycleId={cycleId} onObjectivesChange={canWrite ? setObjectives : undefined} onOpenObjective={objective => navigate('objectives', objective)} />}
+                      cycleId={cycleId} cycles={cycles} onObjectivesChange={canWrite ? setObjectives : undefined} onOpenObjective={objective => navigate('objectives', objective)} />}
                     {view === 'cycles' && <OKRCycles key={cycleId} currentUser={currentUser} cycles={cycles} objectives={visibleObjectives}
                       cycleId={cycleId} onChange={setCycles} onOpen={openCycle} />}
                   </Box>
@@ -366,7 +408,10 @@ export default function App() {
                   goal.keyResults.some(result => String(result.ownerId) === String(person.id)))} />}
               {view === 'settings' && <SettingsPage currentUser={currentUser} mode={mode} onModeChange={setMode}
                 weeklyReminder={weeklyReminder} onReminderChange={setWeeklyReminder}
-                onSaveProfile={name => setCurrentUser(previous => ({ ...previous, name }))} />}
+                onSaveProfile={profile => {
+                  setCurrentUser(previous => ({ ...previous, ...profile }));
+                  updatePeople(people.map(person => String(person.id) === String(currentUser.id) ? { ...person, ...profile } : person));
+                }} />}
             </Box>
           </Box>
           {canCheckInThisCycle && quickCheckInObjective && canCheckIn(quickCheckInObjective, currentUser) && (

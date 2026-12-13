@@ -3,7 +3,7 @@ import { Alert, Avatar, Box, Button, Dialog, DialogActions, DialogContent, Dialo
 import EventNote from '@mui/icons-material/EventNote';
 import { isOwner, krProgress, krSummary } from '../pages/module3.jsx';
 import { getWeek } from '../pages/module5.jsx';
-import { Page, PageHeader, PanelHeading, StatusBadge } from './design.jsx';
+import { DeadlineBadge, Page, PageHeader, PanelHeading, StatusBadge, healthStatus, statusSurface } from './design.jsx';
 
 function KeyResult({ result }) {
   const progress = krProgress(result);
@@ -23,11 +23,12 @@ function GoalCard({ item, openCheckIn, openDetails, addResult }) {
   const { objective, results, ownsObjective, checkedIn } = item;
   const needsCheckIn = openCheckIn && !checkedIn && objective.status !== 'Completed';
   return (
-    <Paper component="article" variant="outlined" sx={{ p: { xs: 1.75, sm: 2.25 } }}>
+    <Paper component="article" variant="outlined" sx={theme => ({ p: { xs: 1.75, sm: 2.25 }, ...statusSurface(theme, healthStatus(objective.status, objective.dueDate, objective.progress)) })}>
       <Stack spacing={1.75}>
         <Box>
           <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75, mb: 0.75 }}>
-            <StatusBadge status={objective.status} />
+            <StatusBadge status={objective.status} dueDate={objective.dueDate} progress={objective.progress} />
+            <DeadlineBadge dueDate={objective.dueDate} status={objective.status} />
             {ownsObjective && <Typography variant="caption" color="text.secondary">Objective owner</Typography>}
             {checkedIn && <Typography variant="caption" color="success.main">Checked in this week</Typography>}
           </Stack>
@@ -80,7 +81,7 @@ export default function MyPerformance({ user, objectives, checkIns, cycleName, n
       <Stack spacing={3}>
         <Paper variant="outlined" sx={{ p: { xs: 1.75, sm: 2.25 } }}>
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}>
-            <Avatar sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 750 }}>{user.name?.charAt(0) || 'U'}</Avatar>
+            <Avatar src={user.avatarUrl || undefined} sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 750 }}>{user.name?.charAt(0) || 'U'}</Avatar>
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle1" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>{user.name}</Typography>
               <Typography variant="body2" color="text.secondary">{user.role} · {user.department}</Typography>

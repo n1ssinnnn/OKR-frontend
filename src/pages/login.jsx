@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Box, Button, Chip, Divider, Paper, Stack, TextField, Typography } from '@mui/material';
-import AccountTree from '@mui/icons-material/AccountTree';
 import ArrowForward from '@mui/icons-material/ArrowForward';
-import EventNote from '@mui/icons-material/EventNote';
-import GpsFixed from '@mui/icons-material/GpsFixed';
+import logo from '../assets/company-logo.png';
 
 const demoAccounts = [
   { id: 1, name: 'Dr. Arisara', role: 'Executive', department: 'Policy Strategy', email: 'admin@school.edu' },
@@ -11,70 +9,79 @@ const demoAccounts = [
   { id: 3, name: 'LMS Developer', role: 'Employee', department: 'Engineering Hub', email: 'employee@school.edu' },
 ];
 
-const workflow = [
-  { Icon: GpsFixed, title: 'Plan outcomes', text: 'Give each objective a clear owner and measurable results.' },
-  { Icon: AccountTree, title: 'Align the work', text: 'Connect team priorities to company goals.' },
-  { Icon: EventNote, title: 'Review weekly', text: 'Share progress, blockers, and feedback in one place.' },
-];
-
 export default function LoginScreen({ onLogin }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
 
-  function signIn(event) {
-    event.preventDefault();
-    const account = demoAccounts.find(item => item.email === email.trim().toLowerCase());
+  function signIn(account) {
     if (!account) setError('Use one of the demo accounts below.');
     else if (onLogin(account) === false) setError('This demo account is no longer in the directory.');
   }
 
   return (
-    <Box sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: { xs: 2, sm: 4 }, bgcolor: 'background.default' }}>
-      <Paper variant="outlined" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.05fr 1fr' },
-        width: '100%', maxWidth: 980, overflow: 'hidden', borderRadius: 2 }}>
-        <Stack spacing={3} sx={{ p: { xs: 3, md: 4.5 }, bgcolor: 'action.selected',
-          borderRight: { md: 1 }, borderBottom: { xs: 1, md: 0 }, borderColor: 'divider' }}>
-          <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center' }}>
-            <Box sx={{ width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: 1, bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 800 }}>O</Box>
-            <Typography variant="subtitle1" fontWeight={750}>OKR Intelligent</Typography>
-          </Stack>
-          <Box>
-            <Typography component="h1" sx={{ fontSize: { xs: 28, md: 37 }, lineHeight: 1.13, letterSpacing: '-.05em', fontWeight: 750 }}>One workspace for your goals.</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25 }}>Plan what matters and follow through week by week.</Typography>
+    <Box sx={{
+      minHeight: '100dvh', position: 'relative', overflow: 'hidden',
+      display: 'flex', justifyContent: 'center', alignItems: 'center',
+      px: 2, py: { xs: 3, sm: 5 }, color: '#F8F5F5',
+      background: 'radial-gradient(ellipse at 50% 4%, #6c1017 0%, #2b090c 35%, #100f11 78%)',
+      '@keyframes brandEntrance': {
+        '0%': { opacity: 0, transform: 'translateY(min(29vh, 200px)) scale(1.16)' },
+        '35%': { opacity: 1, transform: 'translateY(min(29vh, 200px)) scale(1.16)' },
+        '100%': { opacity: 1, transform: 'translateY(0) scale(1)' },
+      },
+      '@keyframes panelEntrance': {
+        '0%': { opacity: 0, transform: 'translateY(48px)' },
+        '100%': { opacity: 1, transform: 'translateY(0)' },
+      },
+      '@media (prefers-reduced-motion: reduce)': {
+        '& .brand-intro, & .login-intro': { animation: 'none', opacity: 1, transform: 'none' },
+      },
+    }}>
+      <Stack sx={{ width: '100%', maxWidth: 450, alignItems: 'center', gap: { xs: 1, sm: 1.5 } }}>
+        <Box className="brand-intro" sx={{ animation: 'brandEntrance 1.45s cubic-bezier(.22,1,.36,1) both',
+          position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          width: { xs: 138, sm: 160 }, height: { xs: 90, sm: 100 }, mixBlendMode: 'screen' }}>
+          <Box component="img" src={logo} alt="Company logo" sx={{ width: '100%', height: '100%', objectFit: 'cover',
+            objectPosition: 'center', filter: 'contrast(2)' }} />
+        </Box>
+        <Stack className="login-intro" spacing={2} sx={{ width: '100%', opacity: 0, animation: 'panelEntrance .65s .9s cubic-bezier(.22,1,.36,1) forwards' }}>
+          <Box sx={{ textAlign: 'center', mb: 0.5 }}>
+            <Typography variant="overline" sx={{ color: '#F28D90', fontWeight: 750, letterSpacing: '.16em', fontSize: 10 }}>OKR INTELLIGENT</Typography>
+            <Typography component="h1" sx={{ fontFamily: '"DM Serif Text", Georgia, serif', fontSize: { xs: 28, sm: 34 }, lineHeight: 1.12, fontWeight: 400, letterSpacing: '-.025em', mt: .35 }}>Welcome back</Typography>
+            <Typography variant="body2" sx={{ color: '#C4B4B6', mt: .8 }}>Sign in to your performance workspace.</Typography>
           </Box>
-          <Stack spacing={1.75} sx={{ display: { xs: 'none', md: 'flex' } }}>
-            {workflow.map(({ Icon, title, text }) => (
-              <Stack key={title} direction="row" sx={{ gap: 1.25, alignItems: 'flex-start' }}>
-                <Icon sx={{ color: 'primary.main', mt: 0.25, fontSize: 20 }} />
-                <Box>
-                  <Typography variant="body2" fontWeight={650}>{title}</Typography>
-                  <Typography variant="caption" color="text.secondary">{text}</Typography>
-                </Box>
+          <Paper variant="outlined" sx={{ p: { xs: 2.25, sm: 3 }, bgcolor: 'rgba(20,18,20,.92)', color: '#F8F5F5',
+            borderColor: 'rgba(255,255,255,.12)', borderRadius: 2, boxShadow: '0 22px 70px rgba(0,0,0,.32)' }}>
+            <Stack spacing={1.4}>
+              <Box sx={{ mb: .5 }}>
+                <Typography component="h2" variant="subtitle1" fontWeight={700}>Open the workspace</Typography>
+                <Typography variant="caption" sx={{ color: '#BAAAAD' }}>Choose a demo account to explore its permissions.</Typography>
+              </Box>
+              {demoAccounts.map(account => (
+                <Button key={account.id} variant="outlined" color="inherit" onClick={() => signIn(account)}
+                  endIcon={<ArrowForward fontSize="small" />} sx={{
+                    justifyContent: 'space-between', gap: 1, minHeight: 45, borderColor: 'rgba(255,255,255,.15)',
+                    '&:hover': { borderColor: '#E2585C', bgcolor: 'rgba(226,40,46,.08)' },
+                  }}>
+                  <Box component="span" sx={{ flex: 1, textAlign: 'left' }}>{account.name}</Box>
+                  <Chip component="span" label={account.role} size="small" variant="outlined" sx={{ color: '#F2C8C9', borderColor: 'rgba(226,88,92,.45)' }} />
+                </Button>
+              ))}
+              <Divider sx={{ color: '#BAAAAD', fontSize: 12, '&::before, &::after': { borderColor: 'rgba(255,255,255,.12)' } }}>Or use a demo email</Divider>
+              <Stack component="form" onSubmit={event => { event.preventDefault(); signIn(demoAccounts.find(account => account.email === email.trim().toLowerCase())); }} spacing={1.25}>
+                <TextField type="email" required size="small" label="Demo email" value={email}
+                  onChange={event => { setEmail(event.target.value); setError(''); }}
+                  sx={{ '& .MuiInputBase-root': { color: '#FFF' }, '& .MuiInputLabel-root': { color: '#C4B4B6' },
+                    '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,.2)' } }} />
+                {error && <Alert severity="error">{error}</Alert>}
+                <Button type="submit" variant="contained" endIcon={<ArrowForward />} sx={{ bgcolor: '#D62D34', color: '#fff',
+                  '&:hover': { bgcolor: '#B91F26' } }}>Continue</Button>
               </Stack>
-            ))}
-          </Stack>
+            </Stack>
+          </Paper>
+          <Typography variant="caption" sx={{ textAlign: 'center', color: '#9D8D90' }}>One workspace for meaningful progress.</Typography>
         </Stack>
-        <Stack spacing={2.25} sx={{ p: { xs: 3, md: 4 } }}>
-          <Box>
-            <Typography component="h2" variant="h5" fontWeight={750}>Open the workspace</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>Choose a demo account to explore its role and permissions.</Typography>
-          </Box>
-          {demoAccounts.map(account => (
-            <Button key={account.id} variant="outlined" color="inherit" onClick={() => onLogin(account)} endIcon={<ArrowForward fontSize="small" />}
-              sx={{ justifyContent: 'space-between', gap: 1, minHeight: 46, borderColor: 'divider' }}>
-              <Box component="span" sx={{ flex: 1, textAlign: 'left' }}>{account.name}</Box>
-              <Chip component="span" label={account.role} size="small" variant="outlined" color="primary" />
-            </Button>
-          ))}
-          <Divider>Or use a demo email</Divider>
-          <Stack component="form" onSubmit={signIn} spacing={1.25}>
-            <TextField type="email" required size="small" label="Demo email" value={email}
-              onChange={event => { setEmail(event.target.value); setError(''); }} />
-            {error && <Alert severity="error">{error}</Alert>}
-            <Button type="submit" variant="contained" endIcon={<ArrowForward />}>Continue</Button>
-          </Stack>
-        </Stack>
-      </Paper>
+      </Stack>
     </Box>
   );
 }

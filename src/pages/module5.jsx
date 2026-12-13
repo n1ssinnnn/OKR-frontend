@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent,
+  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent,
   DialogTitle, Divider, FormControlLabel, LinearProgress,
   MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
 import EventNote from '@mui/icons-material/EventNote';
-import { MetricStrip, Page, PageHeader, SearchField, StatusBadge, STATUS_COLORS } from '../workspace/design.jsx';
+import { DeadlineBadge, MetricStrip, Page, PageHeader, SearchField, StatusBadge, STATUS_COLORS } from '../workspace/design.jsx';
 import {
   canEdit, canUpdateKR, isOwner, krProgress, normalizeObjective,
 } from './module3.jsx';
@@ -437,16 +437,19 @@ export default function OKRCheckIns({
             <Stack divider={<Divider />}>
               {displayedObjectives.map(item => (
                 <Stack key={item.id} direction={{ xs: 'column', sm: 'row' }}
-                  sx={{ px: 2, py: 1.75, gap: 1.5, alignItems: { sm: 'center' } }}>
+                  sx={{ px: 2.5, py: 2.25, gap: 2, alignItems: { sm: 'center' } }}>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography component="h2" variant="subtitle2" fontWeight={700}>{item.title}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {[item.ownerName, item.department, checkedIn.has(item.id) ? 'Checked in this week' : 'Due this week']
-                        .filter(Boolean).join(' · ')}
-                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, letterSpacing: '.06em' }}>OBJECTIVE</Typography>
+                    <Typography component="h2" variant="subtitle1" fontWeight={700} sx={{ mt: .25, lineHeight: 1.35 }}>{item.title}</Typography>
+                    <Stack direction="row" sx={{ flexWrap: 'wrap', gap: .75, mt: 1 }}>
+                      <Chip size="small" variant="outlined" label={'Owner: ' + (item.ownerName || 'Unassigned')} />
+                      {item.department && <Chip size="small" variant="outlined" label={item.department} />}
+                      <DeadlineBadge dueDate={item.dueDate} status={item.status} />
+                      <Chip size="small" label={checkedIn.has(item.id) ? 'Checked in this week' : 'Due this week'} />
+                    </Stack>
                   </Box>
                   <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                    <Typography variant="body2" fontWeight={600}>{item.progress ?? 0}%</Typography>
+                    <Typography variant="body2" fontWeight={700}>Progress: {item.progress ?? 0}%</Typography>
                     <StatusBadge status={item.status} />
                     {onSaveCheckIn && <Button size="small" startIcon={<EventNote />}
                       onClick={() => setSelectedId(item.id)}>Check in</Button>}

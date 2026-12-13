@@ -15,7 +15,6 @@ const actionLabels = { Active: 'Activate', Closed: 'Close', Archived: 'Archive' 
 const stages = Object.keys(statuses);
 const periods = [
   ['Q1', 'Quarterly', 1, 3], ['Q2', 'Quarterly', 4, 6], ['Q3', 'Quarterly', 7, 9], ['Q4', 'Quarterly', 10, 12],
-  ['H1', 'Half-year', 1, 6], ['H2', 'Half-year', 7, 12], ['Year', 'Yearly', 1, 12],
 ];
 const formatDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const displayDate = value => formatDate.format(new Date(value + 'T00:00:00Z'));
@@ -49,7 +48,9 @@ function CycleForm({ initial, cycles, onCancel, onSave }) {
       setError('Enter a name and an end date on or after the start date.');
       return;
     }
-    if (cycles.some(item => item.id !== initial?.id && item.name.toLowerCase() === name.toLowerCase())) {
+    const validQuarter = periods.some(([quarter]) => { const expected = preset(quarter, Number(form.startDate.slice(0, 4))); return form.type === 'Quarterly' && form.startDate === expected.startDate && form.endDate === expected.endDate; });
+    if (!validQuarter) { setError('Use an exact calendar quarter: Jan–Mar, Apr–Jun, Jul–Sep, or Oct–Dec.'); return; }
+    if (cycles.some(item => item.id !== initial?.id && (item.name.toLowerCase() === name.toLowerCase() || (item.startDate === form.startDate && item.endDate === form.endDate)))) {
       setError('A cycle already uses that name.');
       return;
     }
@@ -68,7 +69,7 @@ function CycleForm({ initial, cycles, onCancel, onSave }) {
             </TextField>}
             <TextField required label="Cycle name" {...field('name')} />
             <TextField select label="Cycle type" {...field('type')}>
-              {['Quarterly', 'Half-year', 'Yearly'].map(type => <MenuItem key={type} value={type}>{type}</MenuItem>)}
+              {['Quarterly'].map(type => <MenuItem key={type} value={type}>{type}</MenuItem>)}
             </TextField>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
               <TextField required fullWidth type="date" label="Start date" slotProps={{ inputLabel: { shrink: true } }} {...field('startDate')} />

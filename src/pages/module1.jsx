@@ -11,12 +11,12 @@ import { DEPARTMENTS } from '../workspace/departments.js';
 import { Page, PageHeader, PanelHeading, SearchField } from '../workspace/design.jsx';
 
 export const INITIAL_PEOPLE = [
-  { id: 1, name: 'Dr. Arisara (Advisor)', email: 'arisara@school.edu', role: 'Executive', department: 'Policy Strategy', managerId: 0 },
-  { id: 2, name: 'Lead Engineer', email: 'lead.eng@school.edu', role: 'Manager', department: 'Engineering Hub', managerId: 1 },
-  { id: 3, name: 'Campaign Director', email: 'director@school.edu', role: 'Manager', department: 'Marketing', managerId: 1 },
-  { id: 4, name: 'LMS Developer', email: 'dev.lms@school.edu', role: 'Employee', department: 'Engineering Hub', managerId: 2 },
-  { id: 5, name: 'AI Media Artist', email: 'ai.artist@school.edu', role: 'Employee', department: 'Media & PR', managerId: 3 },
-  { id: 6, name: 'Policy Drafter', email: 'policy@school.edu', role: 'Employee', department: 'Policy Strategy', managerId: 1 },
+  { id: 1, name: 'Dr. Arisara (Advisor)', email: 'arisara@school.edu', role: 'Executive', department: 'Executive Management', managerId: 0 },
+  { id: 2, name: 'Lead Engineer', email: 'lead.eng@school.edu', role: 'Manager', department: 'Product & Engineering', managerId: 1 },
+  { id: 3, name: 'Campaign Director', email: 'director@school.edu', role: 'Manager', department: 'Marketing & Communications', managerId: 1 },
+  { id: 4, name: 'LMS Developer', email: 'dev.lms@school.edu', role: 'Employee', department: 'Product & Engineering', managerId: 2 },
+  { id: 5, name: 'AI Media Artist', email: 'ai.artist@school.edu', role: 'Employee', department: 'Marketing & Communications', managerId: 3 },
+  { id: 6, name: 'Policy Drafter', email: 'policy@school.edu', role: 'Employee', department: 'Corporate Services', managerId: 1 },
 ];
 
 const roles = ['Admin', 'Executive', 'Manager', 'Employee'];
@@ -57,10 +57,10 @@ function readCsv(text) {
 function normalizePerson(person, usedEmails) {
   const name = [person.firstName.trim(), person.lastName.trim()].filter(Boolean).join(' ');
   const email = person.email.trim().toLowerCase();
-  const department = person.department.trim();
+  const department = DEPARTMENTS.find(item => item.name.toLowerCase() === person.department.trim().toLowerCase())?.name;
   const role = roles.find(item => item.toLowerCase() === person.role.trim().toLowerCase());
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !role || !department) {
-    throw new Error('Enter a name, valid email, role, and department.');
+    throw new Error('Enter a name, valid email, role, and a department from the approved list.');
   }
   if (usedEmails.has(email)) throw new Error(email + ' already appears in the directory or import.');
   usedEmails.add(email);
@@ -88,7 +88,7 @@ function EmployeeTable({ users, onSelect }) {
             <TableRow key={user.id} hover>
               <TableCell>
                 <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25 }}>
-                  <Avatar sx={{ width: 31, height: 31, fontSize: 13, bgcolor: 'action.selected', color: 'primary.main' }}>{user.name.charAt(0)}</Avatar>
+                  <Avatar src={user.avatarUrl || undefined} sx={{ width: 31, height: 31, fontSize: 13, bgcolor: 'action.selected', color: 'primary.main' }}>{user.name.charAt(0)}</Avatar>
                   {onSelect ? <Button color="inherit" size="small" onClick={() => onSelect(user)}
                     sx={{ textAlign: 'left', justifyContent: 'flex-start', p: 0 }}>{user.name}</Button>
                     : <Typography variant="body2" fontWeight={650}>{user.name}</Typography>}
@@ -119,23 +119,30 @@ function ReportingChart({ users }) {
     const id = String(person.id);
     const lineage = new Set([...ancestors, id]);
     const children = (directReports.get(id) ?? []).filter(child => !lineage.has(String(child.id)));
-    const accent = ['Executive', 'Admin'].includes(person.role) ? 'secondary' : person.role === 'Manager' ? 'info' : null;
+    const executive = ['Executive', 'Admin'].includes(person.role);
+    const employee = person.role === 'Employee';
+    const teamColor = DEPARTMENTS.find(item => item.name === person.department)?.color || '#667085';
     return (
       <Box component="li" key={person.id} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: '0 0 auto' }}>
         <Paper variant="outlined" sx={theme => ({
           display: 'flex', alignItems: 'center', px: 1.5, py: 1, width: { xs: 188, sm: 218 }, minHeight: 90,
-          borderColor: accent ? alpha(theme.palette[accent].main, 0.6) : 'divider',
+          backgroundImage: 'none',
+          bgcolor: executive ? (theme.palette.mode === 'dark' ? '#08090A' : '#17191D')
+            : alpha(teamColor, theme.palette.mode === 'dark' ? (employee ? 0.15 : 0.30) : (employee ? 0.09 : 0.18)),
+          color: executive ? '#FFFFFF' : 'text.primary',
+          borderColor: executive ? '#55575C' : alpha(teamColor, employee ? 0.4 : 0.75),
         })}>
           <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center', minWidth: 0 }}>
             <Avatar aria-hidden="true" sx={theme => ({
               width: 32, height: 32, fontSize: 14, fontWeight: 700, flexShrink: 0,
-              bgcolor: accent ? alpha(theme.palette[accent].main, 0.16) : 'action.selected',
-              color: accent ? accent + '.main' : 'text.secondary',
+              bgcolor: executive ? '#383A40' : alpha(teamColor, employee ? 0.15 : 0.25),
+              color: executive ? '#FFFFFF' : (theme.palette.mode === 'dark' ? '#FFFFFF' : teamColor),
             })}>{person.name.charAt(0)}</Avatar>
             <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <Typography variant="body2" fontWeight={700} lineHeight={1.25}>{person.name}</Typography>
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.65 }}>{person.department}</Typography>
-              <RoleBadge role={person.role} />
+              <Typography variant="caption" component="div" sx={{ mb: 0.65, color: executive ? '#D0D0D4' : 'text.secondary' }}>{person.department}</Typography>
+              {executive ? <Chip size="small" variant="outlined" label={person.role}
+                sx={{ color: '#F3F3F4', borderColor: '#8C8E95' }} /> : <RoleBadge role={person.role} />}
             </Box>
           </Stack>
         </Paper>
@@ -201,7 +208,7 @@ export default function OKRUserManagement({ currentUser, users: suppliedUsers, o
   const canManage = ['Executive', 'Admin'].includes(currentUser?.role) && (!suppliedUsers || Boolean(onUsersChange));
   const matching = users.filter(item => [item.name, item.email, item.role, item.department].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
   const emails = except => new Set(users.filter(item => item.id !== except).map(item => item.email.toLowerCase()));
-  const departments = [...new Set([...DEPARTMENTS.map(item => item.name), ...users.map(item => item.department)])].sort();
+  const departments = DEPARTMENTS.map(item => item.name);
 
   function managerOptions() {
     const excluded = new Set(person ? [person.id] : []);
@@ -327,11 +334,25 @@ export default function OKRUserManagement({ currentUser, users: suppliedUsers, o
         ) : view === 'departments' ? (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 1.5 }}>
             {departments.map(department => {
+              const departmentInfo = DEPARTMENTS.find(item => item.name === department);
               const members = users.filter(item => item.department === department);
               const leader = members.find(item => item.id === teamLeads[department])
                 ?? (teamLeads[department] == null ? members.find(item => item.role === 'Manager') : undefined);
-              return <Paper key={department} variant="outlined">
-                <PanelHeading title={department} description={[DEPARTMENTS.find(item => item.name === department)?.code, DEPARTMENTS.find(item => item.name === department)?.shortName, members.length + (members.length === 1 ? ' person' : ' people')].filter(Boolean).join(' · ')} />
+              return <Paper key={department} variant="outlined" sx={theme => ({
+                overflow: 'hidden',
+                borderColor: alpha(departmentInfo.color, theme.palette.mode === 'dark' ? 0.6 : 0.35),
+                backgroundImage: 'none',
+              })}>
+                <Box sx={theme => ({
+                  borderLeft: `4px solid ${departmentInfo.color}`,
+                  bgcolor: departmentInfo.code === 'EXM'
+                    ? (theme.palette.mode === 'dark' ? '#101114' : '#242428')
+                    : alpha(departmentInfo.color, theme.palette.mode === 'dark' ? 0.22 : 0.11),
+                  color: departmentInfo.code === 'EXM' ? '#FFFFFF' : 'text.primary',
+                  '& .MuiTypography-caption': departmentInfo.code === 'EXM' ? { color: '#D4D4D8' } : {},
+                })}>
+                  <PanelHeading title={department} description={[departmentInfo.code, departmentInfo.shortName, members.length + (members.length === 1 ? ' person' : ' people')].join(' · ')} />
+                </Box>
                 <Stack spacing={1} sx={{ p: 2 }}>
                   {canManage && onTeamLeadChange ? (
                     <TextField select size="small" label="Team leader" value={leader?.id ?? ''} onChange={event => onTeamLeadChange(department, event.target.value)}>
@@ -367,6 +388,8 @@ export default function OKRUserManagement({ currentUser, users: suppliedUsers, o
                     {roles.map(role => <MenuItem key={role} value={role}>{role}</MenuItem>)}
                   </TextField>
                   <TextField select required label="Department" {...field('department')}>
+                    {dialog === 'edit' && form.department && !departments.includes(form.department) &&
+                      <MenuItem value={form.department} disabled>{form.department} · Select an approved department</MenuItem>}
                     {departments.map(department => <MenuItem key={department} value={department}>{department}</MenuItem>)}
                   </TextField>
                   <TextField select label="Reports to" {...field('managerId')}>

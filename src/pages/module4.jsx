@@ -57,7 +57,6 @@ function alignmentIssue(objective, byId) {
     if (!node.parentId) return `${node.level} objective “${node.title}” needs a ${LEVELS[node.level].parent} parent.`;
     const parent = byId.get(node.parentId);
     if (!parent) return 'The linked parent objective no longer exists.';
-    if (parent.cycleId !== node.cycleId) return 'Parent and child must belong to the same OKR cycle.';
     if (parent.level !== LEVELS[node.level].parent) return 'Use the Company → Team → Individual hierarchy.';
     if (node.level === 'Individual' && parent.department !== node.department) return 'Individual and Team objectives must belong to the same department.';
     node = parent;
@@ -67,7 +66,7 @@ function alignmentIssue(objective, byId) {
 
 function parentIsValid(child, parent) {
   return Boolean(parent && child.id !== parent.id &&
-    child.cycleId === parent.cycleId && LEVELS[child.level]?.parent === parent.level &&
+    LEVELS[child.level]?.parent === parent.level &&
     (child.level !== 'Individual' || child.department === parent.department));
 }
 
@@ -166,14 +165,14 @@ export default function OKRAlignment({ currentUser = { role: 'Employee' }, objec
   matches.forEach(objective => {
     let node = objective;
     const visited = new Set();
-    while (node && node.cycleId === cycleId && !visited.has(node.id)) {
+    while (node && !visited.has(node.id)) {
       visited.add(node.id);
       visibleIds.add(node.id);
       const parent = byId.get(node.parentId);
       node = parentIsValid(node, parent) ? parent : null;
     }
   });
-  const visible = cycleObjectives.filter(o => visibleIds.has(o.id));
+  const visible = objectives.filter(o => visibleIds.has(o.id));
   const childrenOf = id => visible.filter(o => o.parentId === id && parentIsValid(o, byId.get(id)));
   const roots = visible.filter(o => !parentIsValid(o, byId.get(o.parentId)));
   const companyRoots = roots.filter(o => o.level === 'Company');
@@ -192,7 +191,7 @@ export default function OKRAlignment({ currentUser = { role: 'Employee' }, objec
       return;
     }
     if (parentId && (!parentIsValid(source, byId.get(parentId)) || alignmentIssue(byId.get(parentId), byId))) {
-      setFormError('Choose an aligned parent at the correct level, department, and cycle.');
+      setFormError('Choose an aligned parent at the correct level and department.');
       return;
     }
     const next = objectives.map(o => o.id === source.id ? { ...o, parentId: parentId || null } : o);

@@ -17,18 +17,18 @@ import Send from '@mui/icons-material/Send';
 import TrackChanges from '@mui/icons-material/TrackChanges';
 import EventNote from '@mui/icons-material/EventNote';
 import AccountTree from '@mui/icons-material/AccountTree';
-import { MetricStrip, Page, PageHeader, SearchField, StatusBadge, STATUS_COLORS } from '../workspace/design.jsx';
+import { DeadlineBadge, MetricStrip, Page, PageHeader, SearchField, StatusBadge, healthStatus, statusSurface } from '../workspace/design.jsx';
 import { INITIAL_CYCLES, cycleIsWritable } from '../workspace/cycles.js';
 
 // Optional named exports let App.jsx own one shared dataset for Modules 3 and 4.
 export const OKR_CYCLES = INITIAL_CYCLES;
 export const OKR_OWNERS = [
-  { id: 1, name: 'Dr. Arisara (Advisor)', department: 'Policy Strategy', level: 'Company' },
-  { id: 2, name: 'Lead Engineer Team', department: 'Engineering Hub', level: 'Team' },
-  { id: 5, name: 'Campaign Director', department: 'Marketing', level: 'Team' },
-  { id: 4, name: 'Policy Drafter', department: 'Policy Strategy', level: 'Team' },
-  { id: 3, name: 'LMS Developer', department: 'Engineering Hub', level: 'Individual' },
-  { id: 6, name: 'AI Media Artist', department: 'Marketing', level: 'Individual' },
+  { id: 1, name: 'Dr. Arisara (Advisor)', department: 'Executive Management', level: 'Company' },
+  { id: 2, name: 'Lead Engineer Team', department: 'Product & Engineering', level: 'Team' },
+  { id: 5, name: 'Campaign Director', department: 'Marketing & Communications', level: 'Team' },
+  { id: 4, name: 'Policy Drafter', department: 'Corporate Services', level: 'Team' },
+  { id: 3, name: 'LMS Developer', department: 'Product & Engineering', level: 'Individual' },
+  { id: 6, name: 'AI Media Artist', department: 'Marketing & Communications', level: 'Individual' },
 ];
 const USERS = OKR_OWNERS;
 const TYPES = ['NUMERIC', 'PERCENTAGE', 'BOOLEAN', 'MILESTONE'];
@@ -63,13 +63,14 @@ function numericKR(id, title, start, target, current, type = 'NUMERIC') {
 
 export const INITIAL_OBJECTIVES = [
   { id: 'company-1', level: 'Company', parentId: null, title: 'Improve the institutional learning experience', ownerId: 1, ownerName: USERS[0].name, department: 'Company', keyResults: [numericKR('company-kr', 'Increase learner satisfaction', 0, 100, 72, 'PERCENTAGE')] },
-  { id: 'o1', level: 'Team', parentId: 'company-1', title: 'Deploy LMS Core System & Infrastructure', ownerId: 2, ownerName: USERS[1].name, department: 'Engineering Hub', keyResults: [numericKR('kr1', 'Reduce API response time (ms)', 300, 100, 130)] },
-  { id: 'o2', level: 'Team', parentId: 'company-1', title: 'Launch Marketing campaign', ownerId: 5, ownerName: USERS[2].name, department: 'Marketing', status: 'At Risk', keyResults: [numericKR('kr2', 'Reach 1,000,000 digital impressions', 0, 1000000, 600000)] },
-  { id: 'o3', level: 'Team', parentId: 'company-1', title: 'Draft Strategic Policy Framework 2026', ownerId: 4, ownerName: USERS[3].name, department: 'Policy Strategy', keyResults: [numericKR('kr3', 'Complete policy review', 0, 100, 95, 'PERCENTAGE')] },
-  { id: 'o4', level: 'Individual', parentId: 'o1', title: 'Build Interactive Learning UI Components', ownerId: 3, ownerName: USERS[4].name, department: 'Engineering Hub', keyResults: [numericKR('kr4', 'Deliver 10 accessible React components', 0, 10, 8)] },
-  { id: 'o5', level: 'Individual', parentId: 'o2', title: 'Produce High-Impact AI Visual Media Assets', ownerId: 6, ownerName: USERS[5].name, department: 'Marketing', status: 'At Risk', keyResults: [numericKR('kr5', 'Deliver 25 campaign graphics', 0, 25, 10)] },
-  { id: 'o6', level: 'Individual', parentId: null, title: 'Improve learning dashboard accessibility', ownerId: 3, ownerName: USERS[4].name, department: 'Engineering Hub', status: 'Off Track', keyResults: [{ id: 'kr6', title: 'Complete accessibility rollout', metricType: 'MILESTONE', startValue: 0, targetValue: 1, currentValue: 0, weight: 100, ownerId: 3, milestones: [{ id: 'm1', title: 'Audit the current interface', completed: true }, { id: 'm2', title: 'Fix keyboard navigation', completed: false }, { id: 'm3', title: 'Complete screen reader testing', completed: false }, { id: 'm4', title: 'Publish accessibility report', completed: false }] }] },
-].map(o => normalizeObjective({ cycleId: 'h1-2026', status: 'On Track', description: '', notes: '', comments: [], attachments: [], references: [], ...o,
+  { id: 'o1', level: 'Team', parentId: 'company-1', title: 'Deploy LMS Core System & Infrastructure', ownerId: 2, ownerName: USERS[1].name, department: 'Product & Engineering', keyResults: [numericKR('kr1', 'Reduce API response time (ms)', 300, 100, 130)] },
+  { id: 'o2', level: 'Team', parentId: 'company-1', title: 'Launch Marketing campaign', ownerId: 5, ownerName: USERS[2].name, department: 'Marketing & Communications', status: 'At Risk', keyResults: [numericKR('kr2', 'Reach 1,000,000 digital impressions', 0, 1000000, 600000)] },
+  { id: 'o3', level: 'Team', parentId: 'company-1', title: 'Draft Strategic Policy Framework 2026', ownerId: 4, ownerName: USERS[3].name, department: 'Corporate Services', keyResults: [numericKR('kr3', 'Complete policy review', 0, 100, 95, 'PERCENTAGE')] },
+  { id: 'o4', level: 'Individual', parentId: 'o1', title: 'Build Interactive Learning UI Components', ownerId: 3, ownerName: USERS[4].name, department: 'Product & Engineering', keyResults: [numericKR('kr4', 'Deliver 10 accessible React components', 0, 10, 8)] },
+  { id: 'o5', level: 'Individual', parentId: 'o2', title: 'Produce High-Impact AI Visual Media Assets', ownerId: 6, ownerName: USERS[5].name, department: 'Marketing & Communications', status: 'At Risk', keyResults: [numericKR('kr5', 'Deliver 25 campaign graphics', 0, 25, 10)] },
+  { id: 'o6', level: 'Individual', parentId: null, title: 'Improve learning dashboard accessibility', ownerId: 3, ownerName: USERS[4].name, department: 'Product & Engineering', status: 'Off Track', keyResults: [{ id: 'kr6', title: 'Complete accessibility rollout', metricType: 'MILESTONE', startValue: 0, targetValue: 1, currentValue: 0, weight: 100, ownerId: 3, milestones: [{ id: 'm1', title: 'Audit the current interface', completed: true }, { id: 'm2', title: 'Fix keyboard navigation', completed: false }, { id: 'm3', title: 'Complete screen reader testing', completed: false }, { id: 'm4', title: 'Publish accessibility report', completed: false }] }] },
+  { id: 'o7', level: 'Individual', parentId: 'o1', title: 'Complete security readiness review', ownerId: 3, ownerName: USERS[4].name, department: 'Product & Engineering', status: 'Completed', keyResults: [numericKR('kr7', 'Pass readiness checklist', 0, 100, 100, 'PERCENTAGE')] },
+].map(o => normalizeObjective({ cycleId: 'q2-2026', status: 'On Track', description: '', notes: '', comments: [], attachments: [], references: [], ...o,
   keyResults: o.keyResults.map(kr => ({ ...kr, ownerId: kr.ownerId ?? o.ownerId })) }));
 
 function isLeader(currentUser) {
@@ -143,7 +144,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
   const selected = objectives.find(o => o.id === selectedId);
   const sourceToDelete = objectives.find(o => o.id === deleteId);
   const cycleObjectives = objectives.filter(o => o.cycleId === cycleId);
-  const filtered = cycleObjectives.filter(o => (status === 'all' || (status === 'attention' ? ['At Risk', 'Off Track'].includes(o.status) : o.status === status)) &&
+  const filtered = cycleObjectives.filter(o => (status === 'all' || (status === 'attention' ? ['At Risk', 'Off Track'].includes(healthStatus(o.status, o.dueDate, o.progress)) : healthStatus(o.status, o.dueDate, o.progress) === status)) &&
     `${o.title} ${o.ownerName} ${o.department}`.toLowerCase().includes(query.trim().toLowerCase()));
   const departments = [...new Set(users.map(u => u.department))].filter(Boolean).sort();
   const isAdmin = ['Admin', 'Executive'].includes(currentUser?.role);
@@ -192,13 +193,12 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
     if (!form || !writable || !canEdit(form, currentUser)) return;
     const targetCycle = cycles.find(cycle => cycle.id === form.cycleId);
     if (!targetCycle || (targetCycle.status && !cycleIsWritable(targetCycle))) {
-      setError('Choose a draft or active cycle.');
+      setError('Choose a due date with a matching draft or active quarterly cycle. An executive can create the cycle under Goals → Cycles.');
       return;
     }
     const existing = objectives.find(o => o.id === form.id);
     if (existing && !canEdit(existing, currentUser)) return;
     if (!form.title.trim()) { setError('Enter an objective title.'); return; }
-    if (!cycles.some(c => c.id === form.cycleId)) { setError('Select an OKR cycle.'); return; }
     if (!formUsers.some(u => String(u.id) === String(form.ownerId))) { setError('Choose an owner in the selected department.'); return; }
     if (!form.keyResults.length || Math.abs(totalWeight - 100) > 0.001) { setError('Add at least one KR and make the KR weights total 100%.'); return; }
     for (const kr of form.keyResults) {
@@ -214,12 +214,12 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
         if (kr.metricType === 'PERCENTAGE' && [kr.startValue, kr.targetValue, kr.currentValue].some(v => Number(v) < 0 || Number(v) > 100)) { setError('Percentage values must be between 0 and 100.'); return; }
       }
     }
-    if (existing && (existing.level !== form.level || existing.cycleId !== form.cycleId || existing.department !== form.department) &&
+    if (existing && (existing.level !== form.level || existing.department !== form.department) &&
       (existing.parentId || objectives.some(o => o.parentId === existing.id))) {
       setError('This objective has alignment links. Remove its parent/child links in Alignment before changing its level, cycle, or department.'); return;
     }
     const owner = users.find(u => String(u.id) === String(form.ownerId));
-    const updated = normalizeObjective({ ...form, title: form.title.trim(), description: form.description.trim(), ownerId: owner.id, ownerName: owner.name,
+    const updated = normalizeObjective({ ...form, cycleId: targetCycle.id, startDate: targetCycle.startDate, dueDate: targetCycle.endDate, title: form.title.trim(), description: form.description.trim(), ownerId: owner.id, ownerName: owner.name,
       keyResults: form.keyResults.map(kr => ({ ...kr, title: kr.title.trim(), weight: Number(kr.weight), startValue: Number(kr.startValue), targetValue: Number(kr.targetValue), currentValue: Number(kr.currentValue) })) });
     const next = existing ? objectives.map(o => o.id === updated.id ? updated : o) : [updated, ...objectives];
     if (await persist(next, existing ? 'Objective updated.' : 'Objective created. Link it to a parent in Alignment.')) {
@@ -299,7 +299,8 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
               <Typography variant="caption" color="text.secondary">{cycles.find(c => c.id === cycleId)?.name || 'No cycle selected'}</Typography>
             </Stack>
             <Stack divider={<Divider />}>
-              {filtered.map(objective => <Box component="article" key={objective.id} sx={{ px: { xs: 2, md: 2.5 }, py: 2, '&:hover': { bgcolor: 'action.hover' } }}>
+              {filtered.map(objective => <Box component="article" key={objective.id} sx={theme => ({ px: { xs: 2, md: 2.5 }, py: 2,
+                ...statusSurface(theme, healthStatus(objective.status, objective.dueDate, objective.progress)), '&:hover': { bgcolor: 'action.hover' } })}>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 150px 140px' }, gap: { xs: 1.5, md: 3 }, alignItems: 'center' }}>
                   <Box sx={{ minWidth: 0 }}>
                     <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 0.5 }}>
@@ -308,7 +309,8 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
                     </Stack>
                     <Typography component="h2" sx={{ fontWeight: 600, fontSize: 15, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{objective.title}</Typography>
                     <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap', mt: 0.75 }}>
-                      <Typography variant="caption" color="text.secondary">{objective.ownerName}</Typography>
+                      <Typography variant="caption" color="text.secondary">Owner: {objective.ownerName}</Typography>
+                      <DeadlineBadge dueDate={objective.dueDate} status={objective.status} />
                       <Box component="span" sx={{ color: 'text.disabled', fontSize: 11 }}>·</Box>
                       <Button size="small" endIcon={expandedIds.has(objective.id) ? <ExpandLess /> : <ExpandMore />} sx={{ p: 0, minWidth: 0, fontSize: 12, color: 'text.secondary', '& .MuiButton-endIcon': { ml: 0.25 } }} aria-expanded={expandedIds.has(objective.id)}
                         onClick={() => setExpandedIds(previous => { const next = new Set(previous); if (next.has(objective.id)) next.delete(objective.id); else next.add(objective.id); return next; })}>
@@ -324,7 +326,7 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
                     <LinearProgress variant="determinate" value={objective.progress} aria-label={`${objective.title} progress`} sx={{ height: 4, borderRadius: 2 }} />
                   </Box>
                   <Stack direction={{ xs: 'row', md: 'column' }} sx={{ alignItems: { xs: 'center', md: 'flex-end' }, justifyContent: 'space-between', gap: 0.75 }}>
-                    <StatusBadge status={objective.status} />
+                    <StatusBadge status={objective.status} dueDate={objective.dueDate} progress={objective.progress} />
                     <Button size="small" onClick={() => selectObjective(objective)} sx={{ minWidth: 0, px: 0.5, fontSize: 12 }}>View details</Button>
                   </Stack>
                 </Box>
@@ -353,9 +355,10 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
         {selected && <Stack spacing={2.5}>
           <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}><Typography variant="h6" sx={{ fontWeight: 700 }}>Objective details</Typography><IconButton aria-label="Close objective details" disabled={saving} onClick={() => setSelectedId(null)}><Close /></IconButton></Stack>
           <Typography variant="h6" sx={{ fontWeight: 700 }}>{selected.title}</Typography>
-          <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}><Chip label={selected.level} size="small" variant="outlined" /><Chip label={selected.status} color={STATUS_COLORS[selected.status] || 'default'} size="small" /></Stack>
+          <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}><Chip label={selected.level} size="small" variant="outlined" /><StatusBadge status={selected.status} dueDate={selected.dueDate} progress={selected.progress} /></Stack>
           <Typography variant="body2" color="text.secondary">{selected.description || 'No description provided.'}</Typography>
-          <Typography variant="body2">{selected.ownerName} · {selected.department}</Typography>
+          <Typography variant="body2" color="text.secondary">Owner: {selected.ownerName} · Department: {selected.department}</Typography>
+          <Box><DeadlineBadge dueDate={selected.dueDate} status={selected.status} /></Box>
           <Typography variant="body2" sx={{ fontWeight: 700 }}>Weighted objective progress: {selected.progress}%</Typography>
           <LinearProgress variant="determinate" value={selected.progress} sx={{ height: 6, borderRadius: 3 }} />
           {error && !form && !progressForm && !deleteId && <Alert severity="error">{error}</Alert>}
@@ -428,11 +431,15 @@ export default function OKRWorkspace({ currentUser = { role: 'Employee' }, objec
             {error && <Alert severity="error">{error}</Alert>}
             <TextField label="Objective title" required value={form.title} disabled={saving} onChange={e => setForm({ ...form, title: e.target.value })} />
             <TextField label="Description" multiline minRows={2} value={form.description} disabled={saving} onChange={e => setForm({ ...form, description: e.target.value })} />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            </Stack>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
               <TextField select label="Level" value={form.level} disabled={saving} onChange={e => updateDepartment(e.target.value === 'Company' ? 'Company' : (formDepartments[0] || ''), e.target.value)}>
                 {(isAdmin ? ['Company', 'Team', 'Individual'] : ['Team', 'Individual']).map(level => <MenuItem key={level} value={level}>{level}</MenuItem>)}
               </TextField>
-              <TextField select label="Cycle" value={form.cycleId} disabled={saving} onChange={e => setForm({ ...form, cycleId: e.target.value })}>{cycles.map(c => <MenuItem key={c.id} value={c.id} disabled={Boolean(c.status) && !cycleIsWritable(c)}>{c.name}</MenuItem>)}</TextField>
+              <TextField select label="Cycle" value={form.cycleId || ''} disabled={saving} onChange={event => { const cycle = cycles.find(item => item.id === event.target.value); setForm({ ...form, cycleId: event.target.value, startDate: cycle?.startDate || '', dueDate: cycle?.endDate || '' }); }} helperText="The Objective uses the selected Cycle's start and end dates.">
+                {cycles.map(cycle => { const previous = cycle.endDate < new Date().toISOString().slice(0, 10); return <MenuItem key={cycle.id} value={cycle.id} disabled={previous || !cycleIsWritable(cycle)}>{cycle.name}{previous ? ' · Previous' : cycle.status === 'Draft' ? ' · Draft' : ''}</MenuItem>; })}
+              </TextField>
               <TextField select label="Department" value={form.department} disabled={saving || form.level === 'Company'} onChange={e => updateDepartment(e.target.value)}>
                 {(form.level === 'Company' ? ['Company'] : formDepartments).map(d => <MenuItem key={d} value={d}>{d}</MenuItem>)}
               </TextField>

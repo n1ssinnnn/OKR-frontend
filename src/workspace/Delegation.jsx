@@ -7,16 +7,17 @@ import Add from '@mui/icons-material/Add';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import { INITIAL_OBJECTIVES, OKR_OWNERS, OKR_CYCLES } from '../pages/module3.jsx';
 import { Page, PageHeader, PanelHeading, SearchField, StatusBadge } from './design.jsx';
+import { cycleForDueDate, cycleIsWritable } from './cycles.js';
 
 // Demo assignment details are matched to the existing objective IDs.
 const assignmentDetails = {
   o1: { assignedBy: 'Dr. Arisara (Advisor)', startDate: '2026-01-01', dueDate: '2026-06-30' },
-  o2: { assignedBy: 'Dr. Arisara (Advisor)', startDate: '2026-02-01', dueDate: '2026-08-31', comments: [
+  o2: { assignedBy: 'Dr. Arisara (Advisor)', startDate: '2026-02-01', dueDate: '2026-09-30', comments: [
     { id: 'delegation-c1', author: 'Dr. Arisara (Advisor)', text: 'Please sync with AI Media Artist to finalize campaign assets.', timestamp: 'Earlier update' },
   ] },
-  o3: { assignedBy: 'Dr. Arisara (Advisor)', startDate: '2026-01-15', dueDate: '2026-05-30' },
-  o4: { assignedBy: 'Lead Engineer Team', startDate: '2026-03-01', dueDate: '2026-06-15' },
-  o5: { assignedBy: 'Campaign Director Team', startDate: '2026-03-15', dueDate: '2026-07-01' },
+  o3: { assignedBy: 'Dr. Arisara (Advisor)', startDate: '2026-01-15', dueDate: '2026-06-30' },
+  o4: { assignedBy: 'Lead Engineer Team', startDate: '2026-03-01', dueDate: '2026-06-30' },
+  o5: { assignedBy: 'Campaign Director Team', startDate: '2026-03-15', dueDate: '2026-09-30' },
 };
 
 export function withDemoDelegation(objectives) {
@@ -42,13 +43,13 @@ function AssignmentRow({ objective, onOpenObjective }) {
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body2" fontWeight={700}>{objective.title}</Typography>
         <Typography variant="caption" color="text.secondary">
-          {objective.ownerName} · {objective.department}
+          Owner: {objective.ownerName} · Department: {objective.department}
           {objective.dueDate ? ' · Due ' + displayDate(objective.dueDate) : ''}
         </Typography>
       </Box>
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="body2" fontWeight={700}>{objective.progress}%</Typography>
-        <StatusBadge status={objective.status} />
+        <StatusBadge status={objective.status} dueDate={objective.dueDate} progress={objective.progress} />
         {onOpenObjective && <Button size="small" endIcon={<ArrowForward />} onClick={() => onOpenObjective(objective)}>Open goal</Button>}
       </Stack>
     </Stack>
@@ -90,7 +91,7 @@ function Timeline({ objectives, onOpenObjective }) {
   );
 }
 
-function AssignmentDialog({ assignees, currentUser, cycleId, onSave, onClose }) {
+function AssignmentDialog({ assignees, currentUser, cycles, onSave, onClose }) {
   const [form, setForm] = useState(() => ({
     title: '', description: '', ownerId: assignees[0]?.id ?? '', startDate: localDate(), dueDate: localDate(7),
   }));
@@ -109,6 +110,11 @@ function AssignmentDialog({ assignees, currentUser, cycleId, onSave, onClose }) 
       setError('Enter a title and owner, then choose a due date on or after the start date.');
       return;
     }
+    const targetCycle = cycleForDueDate(cycles, form.dueDate);
+    if (!cycleIsWritable(targetCycle)) {
+      setError('Choose a due date with a matching draft or active quarterly cycle. An executive can create the cycle under Goals → Cycles.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -116,7 +122,7 @@ function AssignmentDialog({ assignees, currentUser, cycleId, onSave, onClose }) 
         id: crypto.randomUUID(),
         title: form.title.trim(),
         description: form.description.trim(),
-        cycleId,
+        cycleId: targetCycle.id,
         level: owner.level,
         ownerId: owner.id,
         ownerName: owner.name,
@@ -168,7 +174,7 @@ function AssignmentDialog({ assignees, currentUser, cycleId, onSave, onClose }) 
   );
 }
 
-export default function Delegation({ currentUser, objectives, people, cycleId = OKR_CYCLES[0]?.id, onObjectivesChange, onOpenObjective, embedded = false }) {
+export default function Delegation({ currentUser, objectives, people, cycles = OKR_CYCLES, cycleId = OKR_CYCLES[0]?.id, onObjectivesChange, onOpenObjective, embedded = false }) {
   const [localObjectives, setLocalObjectives] = useState(() => withDemoDelegation(INITIAL_OBJECTIVES));
   const [view, setView] = useState('list');
   const [search, setSearch] = useState('');
@@ -199,7 +205,7 @@ export default function Delegation({ currentUser, objectives, people, cycleId = 
     const next = [objective, ...all];
     if (onObjectivesChange) await onObjectivesChange(next);
     else setLocalObjectives(next);
-    setNotice('Objective assigned. Add key results in Objectives.');
+    setNotice('Objective assigned to its deadline quarter. Select that cycle to see it and add key results.');
     setSearch('');
     setView('list');
   }
@@ -246,7 +252,7 @@ export default function Delegation({ currentUser, objectives, people, cycleId = 
             </Paper>
           )}
       </Stack>
-      {assigning && <AssignmentDialog assignees={assignees} currentUser={currentUser} cycleId={cycleId} onSave={saveAssignment} onClose={() => setAssigning(false)} />}
+      {assigning && <AssignmentDialog assignees={assignees} currentUser={currentUser} cycles={cycles} onSave={saveAssignment} onClose={() => setAssigning(false)} />}
     </Page>
   );
 }

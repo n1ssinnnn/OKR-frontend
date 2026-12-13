@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Box, Button, Divider, LinearProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import DownloadOutlined from '@mui/icons-material/DownloadOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
-import { MetricStrip, PanelHeading, StatusBadge, STATUS_COLORS } from './design.jsx';
+import { healthStatus, MetricStrip, PanelHeading, StatusBadge, STATUS_COLORS } from './design.jsx';
 
 const average = items => items.length
   ? Math.round(items.reduce((total, item) => total + (Number(item.progress) || 0), 0) / items.length) : null;
@@ -115,11 +115,11 @@ export default function CycleInsights({ objectives, cycleName, navigate }) {
           {matching.map(goal => <Stack key={goal.id} direction="row" sx={{ px: 2, py: 1.25, gap: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <Box>
               <Button size="small" color="inherit" sx={{ p: 0, textAlign: 'left' }} onClick={() => navigate('objectives', goal)}>{goal.title}</Button>
-              <Typography component="div" variant="caption" color="text.secondary">{goal.ownerName} · {goal.department}</Typography>
+              <Typography component="div" variant="caption" color="text.secondary">Owner: {goal.ownerName} · Department: {goal.department}</Typography>
             </Box>
             <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
               <Typography variant="body2" fontWeight={700}>{goal.progress}%</Typography>
-              <StatusBadge status={goal.status} />
+              <StatusBadge status={goal.status} dueDate={goal.dueDate} progress={goal.progress} />
             </Stack>
           </Stack>)}
           {!matching.length && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>No objectives match these filters.</Typography>}
